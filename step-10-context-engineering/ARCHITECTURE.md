@@ -20,7 +20,8 @@ flowchart LR
   host -- "through the one open door, with the vault's token" --> mcp[connector/ MCP server, four read-only tools]
   mcp -- "forTenant(), company from the token" --> pgi[(Postgres, schema inventory, forced row-level security)]
   host -- "one row per approved proposal" --> desk[(Desk, one store per company)]
-  files[agent.yaml, prompts/instructions.md, environment.yaml, policies.yaml] -- "apply, only the committed text, after a yes" --> host
+  host -- "verdicts, rejections, progress file" --> job[(Job, one store per company and month)]
+  files[agent.yaml, prompts/, environment.yaml, policies.yaml] -- "apply, only the committed text, after a yes" --> host
   shared[shared/ the TriageResult schema] -- "the tool's form and the first check" --> host
   shared -- "the same check again" --> portal
   shared --> evals
@@ -81,9 +82,42 @@ What no check proves: that a mismatch has the best code, or that the right thing
 
 When the service says `schema_enforcement_failed`, the answer is thrown away with its calls, and the model is asked once more. After the second time the run stops, and a person does the triage.
 
+## The month-end job
+
+A manager starts it on the portal, for one company and one month. The month comes from the company's own clock: up to the 10th, it is the month before. The browser sends no field.
+
+1. The session gets the job's name, such as `month-end-2026-12`. The host puts the company of the vault in front of it, so no session can name another company's job. One session holds a job at a time.
+2. The model must call `read_progress` first. Then it works in parts of at most 20 documents: read the documents, read their orders and receipts, hand over with `submit_part`, and write the progress file.
+3. The host checks each part against the records and keeps the accepted verdicts. After three refusals a document waits for the next session.
+4. When nothing is left, the host reads the records again. A verdict that no longer holds is taken back. Then all matches go to a manager together.
+5. When a session stops early (a limit, a failure, a restart), a manager starts the job again. The new session goes on with the documents that have no verdict. The outer loop never sends a job back.
+
+| What | Where it lives | Who may change it |
+| --- | --- | --- |
+| Which documents have a verdict, and which one | The `Job` object's storage (`agent/src/job-book.ts`) | The host's code, after its check |
+| The progress file, the model's own notes | The same object | The model, with `write_progress`. It is help, never evidence |
+| The conversation | The session | The host, which clears old turns |
+| Which run belongs to which job | `portal.runs.job` | Nobody: it is written once, with the run |
+
+### What stays in the context
+
+`agent/src/context.ts` edits the messages before a model call. Over about 30,000 tokens (`month_end_context` in `agent/agent.yaml`) it takes the oldest turns out, each call together with its result. It keeps the newest four turns and every `read_progress`. Every clearing is an event, `context.cleared`, on the run's page.
+
+- **Small results first.** `list_open_invoices` gives 20 summaries and the next page. `get_invoice` gives the detail when it is needed.
+- **No compaction.** A model writes a summary, and it can lose or change a number. Clearing loses only what can be read again, because the verdicts are not in the context.
+- **Our own code, not the API's.** This program owns the messages, so clearing works the same on Groq and on Claude. Claude's API has its own context editing, which this does not use.
+
+This strategy, its numbers and the 10th day are defaults, not yet decided by me.
+
+### Limits of this shape
+
+- **Outside requests.** Cloudflare's free plan allows 50 outside requests for each invocation, so the job needs the paid plan, whose default is 10,000.
+- **Answers.** The portal takes a form of at most 20,000 characters. 600 answers for numbers such as `KF-1001` fit. Longer numbers or more matches may not, and then the limit must grow.
+- **The turn of the month.** A December job that is unfinished on the 11th of January can't be started again from the portal, because the button is then for January. January's job would decide the same open documents anew.
+
 ## The instructions are code
 
-They are in `agent/prompts/instructions.md`, under 40 lines, and `agent/prompts/CHANGELOG.md` names each version by the hash of its text. `npm run apply` refuses a text that is not the committed file or that the newest entry does not name. `--draft` allows it on this computer's own host only. `npm run eval:compare` in `evals/` runs two versions on the golden set. A change ships only when something got better, no case got worse, and nothing wrong was paid.
+They are in `agent/prompts/instructions.md`, under 40 lines, and `agent/prompts/CHANGELOG.md` names each version by the hash of its text. A month-end job uses `month-end.md` in the place of their part on how to work, and `CHANGELOG-month-end.md` names its versions. `npm run apply` refuses a text that is not the committed file or that the newest entry does not name. `--draft` allows it on this computer's own host only. `npm run eval:compare` in `evals/` runs two versions on the golden set. A change ships only when something got better, no case got worse, and nothing wrong was paid.
 
 ## How the worker is measured
 
@@ -93,6 +127,8 @@ They are in `agent/prompts/instructions.md`, under 40 lines, and `agent/prompts/
 - **The judge must earn its place.** Its marks count only after it agrees with my own marks often enough (`evals/target.json`).
 - **The holdout set stays closed.** It gives a score and nothing else, and nothing is tuned on it.
 - **The gate** is `evals/target.json`. `npm run eval` fails below it, here and in `.github/workflows/step-10-eval.yml`.
+
+`npm run eval:long` measures the month-end job on 600 documents in three ways: everything in the context, context editing, and context editing with the progress file and a forced restart. It compares accuracy, tokens and cost, and recommends nothing.
 
 The targets are defaults, not yet decided by me.
 
@@ -120,7 +156,10 @@ Default, not yet decided by me: it lives 7 days (`portal/src/config.ts`), and th
 16. Secrets and tokens never enter a prompt, a tool result, an event, stored session state, the lock file or `run.md`.
 17. Only `evals/src/holdout.ts` opens the holdout set. The worker's parts never read `evals/`. `npm run check:architecture` in `evals/` checks both.
 18. `shared/` holds the form of a triage and imports nothing of ours. Every part may import it. `evals/` may import the code of all parts, because it must measure the real one. Otherwise only tests import across parts, for the seed data.
-19. A triage counts only when it came through `submit_triage` and passed `acceptanceProblems`. Nothing reads the model's prose.
+19. A triage counts only when it came through `submit_triage` and passed `acceptanceProblems`, or in a job, through `submit_part` and `documentProblems`. Nothing reads the model's prose.
+20. Only a manager starts a month-end job, and no request names its month. The `Job` object's name starts with the company of the session's vault.
+21. Only the session that holds a job writes to it. A document that has a verdict gets no second one while its records stay the same.
+22. Nothing depends on what the model remembers. What a job needs after a clearing or a restart is in the `Job` object or in the records.
 
 ## Who makes each tool call
 
@@ -128,8 +167,10 @@ To be checked by me against a real run's trace. The host makes every call, becau
 
 | Tool | Who makes the call | Whose account | What leaves our side |
 | --- | --- | --- | --- |
-| `list_open_invoices` | The host | The person who started the run, or the worker's service identity | Every open document of that company goes to the model provider |
-| `get_invoice` | The host | The same | One document |
+| `list_open_invoices` | The host | The person who started the run, or the worker's service identity | A summary of up to 20 open documents for each page |
+| `get_invoice` | The host | The same | One document, and the other open ones of its order |
 | `get_purchase_order` | The host | The same | One order, with agreed prices |
 | `get_goods_receipt` | The host | The same | The deliveries for one order |
 | `propose_ready_to_pay` | The host, after a manager's yes | None: the `Desk` store | The model's own proposal, and the manager's answer goes back to the model |
+| `submit_triage`, `submit_part` | The host | None | The problems that the check found |
+| `read_progress`, `write_progress` | The host | None: the `Job` store of that company and month | The job's notes, its counts and the next documents |

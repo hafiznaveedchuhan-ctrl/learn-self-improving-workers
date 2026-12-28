@@ -190,8 +190,8 @@ describe("vaults", () => {
 
   it("never uses a credential after its end date", async () => {
     world([given]);
-    const session = await sessionFor(KARACHI, { ...person, ends: 30 });
-    await new Promise((done) => setTimeout(done, 60));
+    const session = await sessionFor(KARACHI, { ...person, ends: 1_000 });
+    await new Promise((done) => setTimeout(done, 1_100));
     expect(last(await eventsIn(await api("POST", "sessions", session)), "session.ended")).toMatchObject({ sign_in_again: true });
     await expect(vaultFor(KARACHI, { ends: 91 * DAY })).rejects.toThrow("next 90 days");
     await expect(vaultFor(KARACHI, { ends: -1 })).rejects.toThrow("next 90 days");

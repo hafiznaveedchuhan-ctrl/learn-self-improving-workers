@@ -32,7 +32,11 @@ export const noCompanyPage = () =>
 
 export const problemPage = (status: number, message: string) => page("Problem", html`<h1>That did not work</h1><p>${message}</p><p><a href="/runs">My runs</a></p>`, { status });
 
+/** A job that stopped early has lost nothing: the host keeps every accepted verdict. */
+const canGoOn = (run: Run) => run.job !== null && !isOpen(run) && !run.accepted;
+
 function statusOf(run: Run): string {
+  if (canGoOn(run) && !run.sign_in_again) return `not finished (${run.stop_reason ?? "unknown"}): start it again to go on`;
   if (run.status === "waiting") return `waits for a manager: ${run.pending.length} to answer`;
   if (run.status === "ended") return run.accepted ? "finished" : run.sign_in_again ? "stopped: sign in again" : `stopped: ${run.stop_reason ?? "unknown"}`;
   return run.status;
@@ -50,13 +54,13 @@ function morning(who: Who, company: Company): Html {
   return html`<p>Every morning at ${at} the worker triages with ${mine ? "your sign-in" : `the sign-in of ${company.morning_user}`}. When that ends, the run stops.</p>${(mine || who.role === "manager") && html`<form method="post" action="/morning/worker"><button>Use the worker's own sign-in</button></form>`}`;
 }
 
-export const runsPage = (who: Who, { runs, companyRuns, storedUntil, company }: { runs: Run[]; companyRuns: Run[]; storedUntil: Date | undefined; company: Company | undefined }) =>
+export const runsPage = (who: Who, { runs, companyRuns, storedUntil, company, monthEnd }: { runs: Run[]; companyRuns: Run[]; storedUntil: Date | undefined; company: Company | undefined; monthEnd: string | undefined }) =>
   inside(
     who,
     "My runs",
     html`${runs[0]?.sign_in_again && html`<p class="note">Your last run stopped, because your stored sign-in had ended. <a href="/connect">Sign in again</a></p>`}${
       storedUntil && storedUntil.getTime() > Date.now()
-        ? html`<p>The worker may read ${who.company}'s supplier documents as you until ${when(storedUntil)}. <a href="/connect">Sign in again</a></p><form method="post" action="/runs"><button>Start a triage</button></form>`
+        ? html`<p>The worker may read ${who.company}'s supplier documents as you until ${when(storedUntil)}. <a href="/connect">Sign in again</a></p><form method="post" action="/runs"><button>Start a triage</button></form>${monthEnd && html`<form method="post" action="/month-end"><button>Start or go on with ${monthEnd}</button></form>`}`
         : html`<p>The worker reads supplier documents as you, so it needs your sign-in first.</p><p><a href="/connect">Allow the worker to read as me</a></p>`
     }
 ${table(runs)}
@@ -73,6 +77,8 @@ function describe(event: HostEvent): string {
       return `waits for a person: ${event.pending.map((p) => p.subject).join(", ")}`;
     case "session.ended":
       return `ended: ${event.stop.reason} (${event.stop.detail})`;
+    case "context.cleared":
+      return `${event.turns} old turns were cleared to save room: from about ${event.tokens_before.toLocaleString("en-US")} to ${event.tokens_after.toLocaleString("en-US")} tokens`;
     case "session.started":
       return "started";
     case "model.completed":
@@ -89,6 +95,7 @@ const triageRow = (d: DocumentResult) =>
 
 export function runPage(who: Who, { run, events, stale }: OpenedRun): Response {
   const body = html`${stale && html`<p class="note">The agent host did not answer. This is the last known state.</p>`}
+${canGoOn(run) && html`<p class="note">The verdicts so far are kept. Start ${run.job ?? ""} again on <a href="/runs">My runs</a>, and it goes on with the documents that are left.</p>`}
 ${run.sign_in_again && html`<p class="note">Your stored sign-in could not be used any more, so the run stopped. <a href="/connect">Sign in again</a>, then start a new run.</p>`}
 <p><strong>${statusOf(run)}</strong>. Started ${when(run.started_at)}, ${run.turns} turns, ${money(run.dollars)}. Trigger: ${run.trigger}.</p>
 ${run.attempts.length > 0 && html`<p>Checked by code: ${run.attempts.map((a, i) => `${i > 0 ? ", then " : ""}${a.passed ? "passed" : `refused (${a.problems.length} problems)`}`)}.</p>`}

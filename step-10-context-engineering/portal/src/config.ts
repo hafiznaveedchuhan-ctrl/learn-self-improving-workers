@@ -17,6 +17,9 @@ export const EVENT_MEMORY_DAYS = 30;
 /** How often the outer loop sends a refused triage back to its session before the run has failed. */
 export const FEEDBACK_ROUNDS = 2;
 
+/** Up to this day of a month, the month-end job is still the one of the month before. Claude's working default, not yet decided by the learner. */
+export const MONTH_END_UNTIL_DAY = 10;
+
 /** A webhook older or newer than this is refused, so a copied one can't be sent again later. */
 export const WEBHOOK_MINUTES = 5;
 /** A morning triage starts at the company's own time, or up to this much later if the clock missed it. */

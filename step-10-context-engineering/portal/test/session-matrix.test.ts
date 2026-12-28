@@ -101,9 +101,20 @@ describe("session matrix", () => {
     }
   });
 
+  it.each(NAMES)("%s starts a month-end job only as a manager, and names nothing in it", async (person) => {
+    const me = all[person];
+    const other = person.startsWith("karachi") ? "lahoreManager" : "karachiManager";
+    const before = w.sessions.size;
+    for (const form of [{ org_id: all[other].orgId }, { vault_id: mine[other].vault }, { job: "month-end-2026-12" }] as unknown as Record<string, string>[])
+      expect((await send("/month-end", { cookie: me.cookie, form })).status).toBe(me.role === "manager" ? 400 : 403);
+    // A manager's own run is open here, so the job has to wait for it.
+    expect((await send("/month-end", { cookie: me.cookie, method: "POST" })).status).toBe(me.role === "manager" ? 409 : 403);
+    expect(w.sessions.size).toBe(before);
+  });
+
   it("nobody signed out sees or does anything", async () => {
     for (const path of ["/", "/runs", `/runs/${mine.karachiClerk.run}`, "/proposals", "/connect"]) expect((await send(path)).headers.get("location")).toBe("/sign-in");
-    for (const path of ["/runs", `/runs/${mine.karachiClerk.run}/answers`]) expect((await send(path, { method: "POST" })).headers.get("location")).toBe("/sign-in");
+    for (const path of ["/runs", "/month-end", `/runs/${mine.karachiClerk.run}/answers`]) expect((await send(path, { method: "POST" })).headers.get("location")).toBe("/sign-in");
   });
 
   it.each(pairs)("Postgres itself: a query of $person without any filter, against the rows of $owner", async ({ person, owner }) => {

@@ -1,6 +1,7 @@
 // Goes through the portal as a clerk's browser does, over HTTP, with all three parts running on this computer:
 //   npm run journey                                 the Karachi Foods clerk
 //   npm run journey -- manager@lahore-traders.example
+//   npm run journey -- --month-end                  the Karachi Foods manager and the month-end job
 // It signs in, allows the worker to read, starts a run and shows how it ends. It answers no proposal.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,7 +9,8 @@ import { parseEnv } from "node:util";
 
 const PORTAL = "http://localhost:8789";
 const CONNECTOR = "http://localhost:8787";
-const email = process.argv[2] ?? "clerk@karachi-foods.example";
+const monthEnd = process.argv.includes("--month-end");
+const email = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? `${monthEnd ? "manager" : "clerk"}@karachi-foods.example`;
 const password = parseEnv(readFileSync(join(import.meta.dirname, "../.env.people"), "utf8"))[email];
 if (!password) throw new Error(`${email} is not in portal/.env.people.`);
 
@@ -60,14 +62,14 @@ const done = await visit(at);
 if (done.headers.get("location") !== "/runs") throw new Error(`The callback answered HTTP ${done.status}: ${(await done.text()).match(/<p>(.*?)<\/p>/)?.[1]}`);
 console.log("2. The worker may read as this person. Their sign-in is in their vault.");
 
-const run = next(await form("/runs"), "start a run");
+const run = next(await form(monthEnd ? "/month-end" : "/runs"), monthEnd ? `start the month-end job (first "npm run enroll" for this company)` : "start a run");
 if (!run.startsWith(`${PORTAL}/runs/`)) throw new Error(`No run was started: the portal went to ${run}.`);
 console.log(`3. A run has started: ${run}`);
 for (let tries = 0; ; tries++) {
   const page = await visit(run);
   const text = (await page.text()).replace(/<style.*?<\/style>/gs, "").replace(/<\/(p|h1|h2|tr|li|pre)>/g, "\n").replace(/<[^>]+>/g, " ");
-  if (!page.headers.has("refresh") || tries > 60) {
-    console.log(`4. The clerk's page now says:\n${text.trim()}`);
+  if (!page.headers.has("refresh") || tries > (monthEnd ? 600 : 60)) {
+    console.log(`4. The run's page now says:\n${text.trim()}`);
     break;
   }
   await new Promise((resolve) => setTimeout(resolve, 3000));

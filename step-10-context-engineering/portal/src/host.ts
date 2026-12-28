@@ -66,10 +66,10 @@ export async function vaultWorks(who: Actor, vaultId: string): Promise<boolean> 
   }
 }
 
-/** Starts one session with the id that we choose. Asking twice with the same id starts it once. */
-export async function startSession(sessionId: string, orgId: string, company: string, vaultId: string, trigger: string): Promise<void> {
+/** Starts one session with the id that we choose. Asking twice with the same id starts it once. With `job` it goes on with that long job. */
+export async function startSession(sessionId: string, orgId: string, company: string, vaultId: string, trigger: string, job?: string): Promise<void> {
   try {
-    await call("POST", "sessions", { id: sessionId, org_id: orgId, company_name: company, vault_id: vaultId, trigger, stream: false });
+    await call("POST", "sessions", { id: sessionId, org_id: orgId, company_name: company, vault_id: vaultId, trigger, stream: false, ...(job && { job }) });
   } catch (error) {
     if (!(error instanceof HostError && error.status === 409)) throw error;
     // Either this session runs already, which is fine, or the host is not ready.
@@ -113,6 +113,7 @@ const Event = z.union([
   z.object({ ...common, type: z.literal("model.failed"), error: z.string() }),
   z.object({ ...common, type: z.literal("session.waiting"), pending: Pending, ...spent }),
   z.object({ ...common, type: z.literal("session.ended"), stop: z.object({ reason: z.string(), detail: z.string() }), accepted: z.boolean(), sign_in_again: z.boolean().default(false), problems: z.array(z.string()), result: TriageResult.nullable(), ...spent }),
+  z.object({ ...common, type: z.literal("context.cleared"), turns: z.number(), tokens_before: z.number(), tokens_after: z.number() }),
   z.object({ ...common, type: z.enum(["session.started", "model.completed", "network.refused", "session.feedback"]) }),
 ]);
 export type HostEvent = z.infer<typeof Event>;

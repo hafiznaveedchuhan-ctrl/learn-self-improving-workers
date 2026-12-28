@@ -1,5 +1,5 @@
 import { allCompanies, type Company } from "./companies.ts";
-import { EVENT_MEMORY_DAYS, MORNING_LASTS_HOURS } from "./config.ts";
+import { EVENT_MEMORY_DAYS, MONTH_END_UNTIL_DAY, MORNING_LASTS_HOURS } from "./config.ts";
 import { forActor, forClock, SERVICE } from "./db.ts";
 import { queueCheck, queueEvent, rememberEvent } from "./queue.ts";
 
@@ -17,6 +17,14 @@ export function morningOf(at: Date, company: Pick<Company, "time_zone" | "mornin
   const [hour = 0, minute = 0] = company.morning.split(":").map(Number);
   const late = minutes - (hour * 60 + minute);
   return late >= 0 && late < MORNING_LASTS_HOURS * 60 ? date : undefined;
+}
+
+/** The month-end job that is due now, by the company's own clock. */
+export function monthEndOf(at: Date, timeZone: string): string {
+  const [year = 0, month = 0, day = 0] = wallClock(at, timeZone).date.split("-").map(Number);
+  // Months count from 0 here, so the month before January is December of the last year.
+  const due = new Date(Date.UTC(year, month - 1 - (day <= MONTH_END_UNTIL_DAY ? 1 : 0), 1));
+  return `month-end-${due.toISOString().slice(0, 7)}`;
 }
 
 const problem = (what: string, orgId: string, error: unknown) => console.error(JSON.stringify({ clock: what, tenant: orgId, error: error instanceof Error ? error.name : "unknown" }));

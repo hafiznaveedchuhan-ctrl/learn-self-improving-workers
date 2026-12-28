@@ -18,6 +18,8 @@ export interface Run extends Record<string, unknown> {
   session_id: string | null;
   trigger: string;
   event_key: string | null;
+  /** The long job that this run is one session of. Null for a normal triage. */
+  job: string | null;
   request_id: string | null;
   status: "starting" | "running" | "waiting" | "ended" | "interrupted";
   stop_reason: string | null;
@@ -33,7 +35,7 @@ export interface Run extends Record<string, unknown> {
   answer: string;
   started_at: Date;
 }
-const COLUMNS = "id,user_id,session_id,trigger,event_key,request_id,status,stop_reason,accepted,sign_in_again,dollars::float8 AS dollars,turns,pending,attempts,result,answer,started_at";
+const COLUMNS = "id,user_id,session_id,trigger,event_key,job,request_id,status,stop_reason,accepted,sign_in_again,dollars::float8 AS dollars,turns,pending,attempts,result,answer,started_at";
 const RUN_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const ownerOf = (orgId: string, run: Run): Actor => ({ orgId, userId: run.user_id });
 export const isOpen = (run: Run) => run.status === "starting" || run.status === "running" || run.status === "waiting";
@@ -52,13 +54,15 @@ export interface NewRun {
   requestId: string;
   /** The event that woke the worker. Not there when a person clicked. */
   eventKey?: string;
+  /** A long job. A new run with the same job goes on where the last one stopped. */
+  job?: string;
 }
 /** Starts one session for one actor, and hands it to the outer loop. The same event never starts a second one. */
 export async function beginRun(actor: Actor, wanted: NewRun): Promise<string | undefined> {
   const fresh = crypto.randomUUID();
-  const { eventKey = null, requestId, trigger } = wanted;
+  const { eventKey = null, requestId, trigger, job } = wanted;
   const [added] = await forActor(actor, (q) =>
-    q<{ id: string }>("INSERT INTO runs(id,session_id,trigger,event_key,request_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id", [fresh, `sess_${fresh}`, trigger, eventKey, requestId]),
+    q<{ id: string }>("INSERT INTO runs(id,session_id,trigger,event_key,request_id,job) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id", [fresh, `sess_${fresh}`, trigger, eventKey, requestId, job ?? null]),
   );
   let id = added?.id;
   if (!id) {
@@ -69,7 +73,7 @@ export async function beginRun(actor: Actor, wanted: NewRun): Promise<string | u
     id = old.id; // The first delivery stopped halfway. The session's id is the same, so it starts once.
   }
   try {
-    await startSession(`sess_${id}`, actor.orgId, wanted.company, wanted.vaultId, trigger);
+    await startSession(`sess_${id}`, actor.orgId, wanted.company, wanted.vaultId, trigger, job);
   } catch (error) {
     if (!(error instanceof HostError)) throw error;
     // The queue tries again later. A person sees at once that it did not work.
@@ -94,18 +98,22 @@ export async function recordStopped(actor: Actor, run: { trigger: string; eventK
   });
 }
 
-export type Started = { run: string } | { signInFirst: true };
-/** Starts a triage for the signed-in person at their own company, with their own vault. The caller gives nothing else. */
-export async function startRun(who: Who): Promise<Started> {
+export type Started = { run: string } | { signInFirst: true } | { busy: true };
+/**
+ * Starts a triage for the signed-in person at their own company, with their own vault. The caller gives nothing else.
+ * `job` comes from our own clock, never from the browser. "busy" means that their open run does other work.
+ */
+export async function startRun(who: Who, job?: string): Promise<Started> {
+  if (job && who.role !== "manager") throw new Error("Only a manager starts a month-end job.");
   // A run that has ended since anybody last looked must not block a new one.
   for (const run of await listRuns(who)) if (isOpen(run)) await advance(who, run);
   const vault = await vaultOf(who);
   if (!vault || !(await vaultWorks(who, vault.vault_id))) return { signInFirst: true };
-  const started = await beginRun(who, { company: who.company, vaultId: vault.vault_id, trigger: "portal, by hand", requestId: crypto.randomUUID() });
+  const started = await beginRun(who, { company: who.company, vaultId: vault.vault_id, trigger: job ? `${job}, by hand` : "portal, by hand", requestId: crypto.randomUUID(), ...(job && { job }) });
   if (started) return { run: started };
   const open = (await listRuns(who)).find((run) => isOpen(run) && !run.event_key);
   if (!open) throw new Error("The open run has just ended. Start again.");
-  return { run: open.id };
+  return open.job === (job ?? null) ? { run: open.id } : { busy: true };
 }
 
 const list = (who: Who, userId: string) => forActor(who, (q) => q<Run>(`SELECT ${COLUMNS} FROM runs WHERE org_id=$1 AND user_id=$2 ORDER BY started_at DESC LIMIT 50`, [who.orgId, userId]));
@@ -156,7 +164,8 @@ export async function advance(owner: Actor, run: Run, { rounds = FEEDBACK_ROUNDS
   if (last?.type === "session.ended") {
     Object.assign(now, { dollars: last.dollars, turns: last.turns });
     // Only a finished triage can be corrected. A session that a limit or a failure stopped has failed.
-    const correctable = !last.accepted && last.stop.reason === "finished" && now.attempts.length <= rounds;
+    // A job checks each part itself, and a person starts it again, so it never gets a round of feedback.
+    const correctable = run.job === null && !last.accepted && last.stop.reason === "finished" && now.attempts.length <= rounds;
     if (correctable) {
       try {
         await sendBack(run.session_id, last.seq);

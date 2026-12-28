@@ -1,12 +1,12 @@
 import { signIn, signOut, whoIs, type Who } from "./auth.ts";
-import { companyOf, runMorningAsMe, runMorningAsWorker } from "./companies.ts";
+import { companyOf, runMorningAsMe, runMorningAsWorker, type Company } from "./companies.ts";
 import { beginConnect, finishConnect, forgetConnect } from "./connect.ts";
 import { HostError } from "./host.ts";
 import { HEADERS, STYLE } from "./html.ts";
 import { onMessages } from "./inbox.ts";
 import { noCompanyPage, problemPage, proposalsPage, runPage, runsPage, signInPage } from "./pages.ts";
-import { answerProposals, listCompanyRuns, listProposals, listRuns, openRun, startRun, vaultOf, type Decisions } from "./runs.ts";
-import { onClock } from "./schedule.ts";
+import { answerProposals, listCompanyRuns, listProposals, listRuns, openRun, startRun, vaultOf, type Decisions, type Started } from "./runs.ts";
+import { monthEndOf, onClock } from "./schedule.ts";
 import { onInvoiceWebhook } from "./webhook.ts";
 
 const go = (location: string, cookies: string[] = []) => {
@@ -29,6 +29,14 @@ async function fieldsOf(request: Request, expected: (name: string) => boolean): 
   return fields;
 }
 
+/** The job that a manager may start now. The month comes from the company's own clock, never from the browser. */
+const monthEndFor = (who: Who, company: Company | undefined) => (who.role === "manager" && company ? monthEndOf(new Date(), company.time_zone) : undefined);
+
+function afterStart(started: Started): Response {
+  if ("busy" in started) return problemPage(409, "You have another run open. Wait until it has ended, then start this one.");
+  return go("run" in started ? `/runs/${started.run}` : "/connect");
+}
+
 async function signedIn(request: Request, env: Env, who: Who, at: string, id: string): Promise<Response> {
   switch (at) {
     case "GET /":
@@ -44,12 +52,17 @@ async function signedIn(request: Request, env: Env, who: Who, at: string, id: st
     }
     case "GET /runs": {
       const [runs, companyRuns, vault, company] = await Promise.all([listRuns(who), listCompanyRuns(who), vaultOf(who), companyOf(who)]);
-      return runsPage(who, { runs, companyRuns, storedUntil: vault?.ends_at, company });
+      return runsPage(who, { runs, companyRuns, storedUntil: vault?.ends_at, company, monthEnd: monthEndFor(who, company) });
     }
     case "POST /runs": {
       await fieldsOf(request, () => false);
-      const started = await startRun(who);
-      return go("run" in started ? `/runs/${started.run}` : "/connect");
+      return afterStart(await startRun(who));
+    }
+    case "POST /month-end": {
+      if (who.role !== "manager") return problemPage(403, "Only a manager starts the month-end job.");
+      await fieldsOf(request, () => false);
+      const job = monthEndFor(who, await companyOf(who));
+      return job ? afterStart(await startRun(who, job)) : problemPage(409, "Stockroom has not set up your company's clock yet, so the month is not known. Ask Stockroom to do it.");
     }
     case "POST /morning/me":
     case "POST /morning/worker": {

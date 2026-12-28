@@ -79,6 +79,7 @@ interface Session {
   company_name: string;
   status: string;
   events: Record<string, unknown>[];
+  job?: string;
 }
 
 /** The host and the connector's token address, in memory. `down` makes the host fail. */
@@ -187,8 +188,9 @@ export async function connect(w: World, visitor: Visitor, token = tokenFor(visit
   return send(`/connect/callback?code=c1&state=${state}`, { cookie: `${visitor.cookie}; ${cookiesOf(begun)}` });
 }
 /** Starts a run through the portal. Returns the portal's id and the host's. */
-export async function start(w: World, visitor: Visitor): Promise<{ run: string; session: string }> {
-  const response = await send("/runs", { cookie: visitor.cookie, method: "POST" });
+/** `path` is the button: a triage, or /month-end. */
+export async function start(w: World, visitor: Visitor, path = "/runs"): Promise<{ run: string; session: string }> {
+  const response = await send(path, { cookie: visitor.cookie, method: "POST" });
   const location = response.headers.get("location") ?? "";
   if (!location.startsWith("/runs/")) throw new Error(`No run: ${response.status} ${location}`);
   return { run: location.slice("/runs/".length), session: [...w.sessions.keys()].at(-1)! };
