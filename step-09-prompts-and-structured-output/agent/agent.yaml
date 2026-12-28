@@ -1,0 +1,15 @@
+# What the worker is. Its instructions are in prompts/instructions.md. Every change here is a new version of the agent, made by "npm run apply".
+name: lsiw-step-09-ap-desk
+model:
+  provider: groq
+  id: qwen/qwen3.8-27b
+mcp_server:
+  name: stockroom
+  url: http://localhost:8787/mcp # the deployed connector's https address, once there is one
+tools:
+  - list_open_invoices
+  - get_invoice
+  - get_purchase_order
+  - get_goods_receipt
+  - propose_ready_to_pay
+  - submit_triage

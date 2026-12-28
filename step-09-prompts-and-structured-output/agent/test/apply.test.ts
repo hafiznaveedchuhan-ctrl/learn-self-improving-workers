@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
+import agentYaml from "../agent.yaml?raw";
+import instructions from "../prompts/instructions.md?raw";
+import changelog from "../prompts/CHANGELOG.md?raw";
+import environmentYaml from "../environment.yaml?raw";
+import policiesYaml from "../policies.yaml?raw";
+import { applyChanges, describePlan, planChanges, type HostApi, type Lock } from "../src/apply.ts";
+import { instructionsId, whyNotLive } from "../src/instructions.ts";
+import { checkSet, hashOf, KINDS, parseConfig, type ConfigSet, type Kind, type Resource } from "../src/resources.ts";
+import { api } from "./fake-world.ts";
+
+const files = (): ConfigSet => ({
+  agent: parseConfig("agent", { ...parse(agentYaml), instructions }),
+  environment: parseConfig("environment", parse(environmentYaml)),
+  policies: parseConfig("policies", parse(policiesYaml)),
+});
+const host: HostApi = {
+  list: async () => (await api("GET", "resources")).json(),
+  put: async (kind, config, expected_version) => {
+    const response = await api("PUT", `resources/${kind}`, { config, expected_version });
+    if (!response.ok) throw new Error(((await response.json()) as { error: string }).error);
+    return (await response.json()) as Resource;
+  },
+};
+
+describe("the files", () => {
+  it("fit together, and the worker may only propose with a person", () => {
+    expect(() => checkSet(files())).not.toThrow();
+    expect(files().policies.tools.propose_ready_to_pay).toBe("ask");
+    expect(files().environment.network.allowed_hosts).toEqual([new URL(files().agent.mcp_server.url).host]);
+  });
+
+  it.each([
+    ["a second host", "environment", (c) => c.network.allowed_hosts.push("example.com"), "exactly one host"],
+    ["no host", "environment", (c) => (c.network.allowed_hosts = []), "exactly one host"],
+    ["a wildcard host", "environment", (c) => (c.network.allowed_hosts = ["*.workers.dev"]), "no wildcard"],
+    ["a proposal without a person", "policies", (c) => (c.tools.propose_ready_to_pay = "allow"), "never runs without a person"],
+    ["no budget", "policies", (c) => delete c.session_budget, "session_budget"],
+    ["a tool that does not exist", "agent", (c) => c.tools.push("pay_invoice"), "tools"],
+    ["a model without a price", "agent", (c) => (c.model.id = "free-model"), "no price"],
+    ["a field nobody knows", "agent", (c) => (c.api_key = "x"), "api_key"],
+  ] as [string, Kind, (config: any) => unknown, string][])("refuses %s, on the host too", async (_, kind, change, message) => {
+    const config = structuredClone(files()[kind]);
+    change(config);
+    expect(() => parseConfig(kind, config)).toThrow(message);
+    const response = await api("PUT", `resources/${kind}`, { config, expected_version: 0 });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain(message);
+  });
+
+  it("refuses files that don't fit together", () => {
+    const other = files();
+    other.environment.network.allowed_hosts = ["elsewhere.example"];
+    expect(() => checkSet(other)).toThrow("must be the connector's");
+    const mute = files();
+    mute.policies.tools.submit_triage = "ask";
+    expect(() => checkSet(mute)).toThrow("only way to hand over");
+    const silent = files();
+    delete silent.policies.tools.get_invoice;
+    expect(() => checkSet(silent)).toThrow("says nothing about get_invoice");
+  });
+});
+
+describe("plan, apply and the lock file", () => {
+  it("creates, changes nothing twice, updates, and refuses a change made outside the files", async () => {
+    const saved: Lock[] = [];
+    let lock: Lock = { host: "https://host.example", resources: {} };
+    const mine = files();
+
+    // Planning alone changes nothing.
+    const create = await planChanges(mine, lock, await host.list());
+    expect(create.map((s) => s.action)).toEqual(["create", "create", "create"]);
+    expect(await host.list()).toEqual({});
+
+    lock = await applyChanges(create, mine, lock, host, (l) => saved.push(l));
+    expect(saved).toHaveLength(3);
+    for (const kind of KINDS) expect(lock.resources[kind]).toEqual({ id: expect.stringMatching(`^${kind}_`), version: 1, hash: await hashOf(mine[kind]) });
+    expect((await planChanges(mine, lock, await host.list())).map((s) => s.action)).toEqual(["unchanged", "unchanged", "unchanged"]);
+
+    mine.policies.session_budget.dollars = 0.05;
+    const update = await planChanges(mine, lock, await host.list());
+    expect(describePlan(update)).toContain("policies: update (version 1 to 2)\n  - session_budget.dollars: 0.15\n  + session_budget.dollars: 0.05");
+    const before = lock;
+    lock = await applyChanges(update, mine, lock, host, (l) => saved.push(l));
+    expect(lock.resources.policies).toMatchObject({ id: before.resources.policies!.id, version: 2 });
+
+    // The same plan again meets a newer version on the host.
+    await expect(applyChanges(update, mine, before, host, () => {})).rejects.toThrow("no longer version 1");
+
+    // Somebody changes the live policies by hand.
+    await host.put("policies", { ...mine.policies, session_budget: { turns: 50, dollars: 1, seconds: 600 } }, 2);
+    await expect(planChanges(mine, lock, await host.list())).rejects.toThrow(/changed outside the files[\s\S]*policies: the lock file has version 2/);
+    // An empty lock file does not hide it.
+    await expect(planChanges(mine, { ...lock, resources: {} }, await host.list())).rejects.toThrow("the lock file does not know it");
+    expect(JSON.stringify(lock)).not.toMatch(/key|secret|token/i);
+  });
+
+  it("the hash does not depend on the order of the keys", async () => {
+    expect(await hashOf({ a: 1, b: { c: 2, d: 3 } })).toBe(await hashOf({ b: { d: 3, c: 2 }, a: 1 }));
+    expect(await hashOf({ a: [1, 2] })).not.toBe(await hashOf({ a: [2, 1] }));
+  });
+});
+
+describe("a change of the instructions", () => {
+  it("goes live only as the committed text, with an entry in the changelog, and short", async () => {
+    expect(await whyNotLive(instructions, instructions.replaceAll("\n", "\r\n"), changelog)).toBeUndefined();
+    const edited = instructions + "- Be nice.\n";
+    expect(await whyNotLive(edited, instructions, changelog)).toContain("CHANGELOG.md is not about this text");
+    const entry = `## v2, today, ${await instructionsId(edited)}\n\n${changelog}`;
+    expect(await whyNotLive(edited, instructions, entry)).toContain("not the committed file");
+    expect(await whyNotLive(edited, undefined, entry)).toContain("not the committed file");
+    expect(await whyNotLive(edited, edited, entry)).toBeUndefined();
+    // Going back to an old text needs a new entry too.
+    expect(await whyNotLive(instructions, instructions, entry)).toContain("CHANGELOG.md is not about this text");
+    expect(await whyNotLive("a line\n".repeat(40), undefined, changelog)).toContain("under 40");
+  });
+});

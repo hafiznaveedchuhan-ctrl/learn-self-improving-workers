@@ -1,0 +1,10 @@
+# Changelog of the worker's instructions
+
+Newest first. Each entry names the text by its hash, so `npm run apply` refuses a text that is not described here. A change ships only when `npm run eval:compare` (in `evals/`) shows that something got better and nothing got worse. Write its numbers here, and also a change that I dropped, with the reason.
+
+## v1, 2026-12-28, sha256:79a35ed8f45a
+
+- The match rule and its ten reason codes are step 8's, word for word where possible.
+- The form of the answer is gone from the text. It is now the schema of `submit_triage`, in `shared/src/triage-result.ts`.
+- New: hand over with `submit_triage`, and copy every line that was compared, because code checks each one.
+- **Not measured yet.** No real model has run on this version, so there are no numbers.
