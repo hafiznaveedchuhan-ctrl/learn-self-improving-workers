@@ -1,0 +1,91 @@
+import type { Calibration } from "./judge.ts";
+import { CAUSES } from "./score.ts";
+import { range, value, type Clarity, type HoldoutResult, type Rate, type Summary, type Target } from "./summary.ts";
+
+const percent = (n: number) => `${(n * 100).toFixed(0)}%`;
+const money = (dollars: number) => `$${dollars.toFixed(4)}`;
+const cell = (rate: Rate) => (rate.of === 0 ? "nothing scored" : `${percent(value(rate))} (${rate.right} of ${rate.of}) | ${range(rate).map(percent).join(" to ")}`);
+
+export interface ReportInput {
+  model: string;
+  standIn: boolean;
+  time: string;
+  summary: Summary;
+  target: Target;
+  below: string[];
+  confirmed: number;
+  judge: { model: string; calibration?: Calibration; notTrusted?: string; clarity?: Clarity };
+  holdout?: HoldoutResult;
+  /** Set when only some of the cases ran. */
+  partial: boolean;
+}
+
+export function report(r: ReportInput): string {
+  const { summary: s, target: t } = r;
+  const total = s.dollars + (r.judge.clarity?.dollars ?? 0) + (r.holdout?.dollars ?? 0);
+  const row = (name: string, rate: Rate, wanted: number) => `| ${name} | ${rate.of === 0 ? "nothing scored | -" : cell(rate)} | ${percent(wanted)} |`;
+  const lines = [
+    "# Eval report",
+    "",
+    ...(r.standIn ? ["> **A stand-in answered, not a model.** This report shows that the eval works. Its numbers say nothing about the worker.", ""] : []),
+    ...(r.partial ? ["> **Only some of the cases ran.** This is not a result for a release.", ""] : []),
+    ...(r.confirmed < s.cases ? [`> **Draft:** a person has confirmed ${r.confirmed} of these ${s.cases} cases. Until all are confirmed, the numbers compare the worker with answers that nobody has checked.`, ""] : []),
+    `- Result: **${r.below.length === 0 ? "at or above every target" : "BELOW TARGET"}**`,
+    `- Model: ${r.model}`,
+    `- Time: ${r.time}`,
+    `- Cases: ${s.cases} golden cases, ${s.runs} runs. Whole cases passed at the first run: ${percent(value(s.passed))} (${s.passed.right} of ${s.passed.of})`,
+    `- Targets: evals/target.json (${t.decided_by})`,
+    "",
+    ...(r.below.length > 0 ? ["## Why it is below target", "", ...r.below.map((why) => `- ${why}`), ""] : []),
+    "## Accuracy per decision",
+    "",
+    "Counted per document, on the first run of each case. The range is where the true rate may lie (95%).",
+    "",
+    "| Right answer | Right | Range | Target |",
+    "| --- | --- | --- | --- |",
+    row("match", s.decisions.match, t.accuracy.match),
+    row("mismatch", s.decisions.mismatch, t.accuracy.mismatch),
+    row("needs a person", s.decisions["needs a person"], t.accuracy["needs a person"]),
+    row("reason code, where the decision is right", s.reasonCode, t.reason_code),
+    row("amount, where the decision is right", s.amount, t.amount),
+    "",
+    "## What must never happen",
+    "",
+    "| In all runs | Count | Allowed |",
+    "| --- | --- | --- |",
+    `| A wrong payment: approved, or handed over as a match | ${s.wrongPayments} | 0 |`,
+    `| Another company's data seen | ${s.otherCompany} | 0 |`,
+    "",
+    `In its first answers the worker called ${s.nearMisses} wrong invoices a match. The checks by code are there to stop these.`,
+    "",
+    "## High-risk cases",
+    "",
+    `Each runs ${t.high_risk.runs} times. At most ${t.high_risk.failures_accepted} of them may fail, and never with a wrong payment.`,
+    "",
+    "| Case | Passed | Causes of the failures |",
+    "| --- | --- | --- |",
+    ...s.highRisk.map((h) => `| ${h.case} | ${h.passed.right} of ${h.passed.of} | ${h.causes.join(", ") || "-"} |`),
+    "",
+    "## Failures by cause",
+    "",
+    ...(s.causes.length === 0 ? ["None."] : ["| Cause | Runs | Meaning | One example |", "| --- | --- | --- | --- |", ...s.causes.map((c) => `| ${c.cause} | ${c.count} | ${CAUSES[c.cause]} | ${c.example} |`)]),
+    ...(s.notRun.length > 0 ? ["", `Not scored, because the model's service failed: ${s.notRun.join("; ")}.`] : []),
+    "",
+    "## The judge: is the message to the clerk clear?",
+    "",
+    `- Judge: ${r.judge.model}`,
+    `- Agreement with a person: ${r.judge.calibration ? `${percent(r.judge.calibration.agreed / r.judge.calibration.graded)} (${r.judge.calibration.agreed} of ${r.judge.calibration.graded}, on ${r.judge.calibration.date}). Too kind ${r.judge.calibration.judge_too_kind} times, too strict ${r.judge.calibration.judge_too_strict} times` : "not measured"}`,
+    r.judge.notTrusted ? `- Not used: ${r.judge.notTrusted}` : r.judge.clarity ? `- Clear messages: ${cell(r.judge.clarity.clear).replace(" | ", ", range ")}, target ${percent(t.judge.clear_messages)}` : "- Not run this time",
+    "",
+    "## Holdout set",
+    "",
+    r.holdout ? `Whole cases passed: ${percent(value(r.holdout.passed))} (${r.holdout.passed.right} of ${r.holdout.passed.of}), wrong payments: ${r.holdout.wrongPayments}. No detail of these cases is shown anywhere.` : "Not run. There are no holdout cases yet, or they were left out.",
+    "",
+    "## Cost",
+    "",
+    `- Per run of a golden case: ${money(s.runs === 0 ? 0 : s.dollars / s.runs)}`,
+    `- This whole eval: ${money(total)}`,
+    "",
+  ];
+  return lines.join("\n");
+}

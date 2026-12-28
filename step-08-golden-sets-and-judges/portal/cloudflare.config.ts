@@ -1,0 +1,48 @@
+import { bindings, defineConfig, triggers } from "cf/config";
+import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+
+export default defineConfig(({ mode }) => {
+  const prod = mode === "production";
+  const at = (part: string, port: number) => bindings.text(prod ? `https://lsiw-step-08-${part}.hafiznaveedchuhan.workers.dev` : `http://localhost:${port}`);
+  const inbox = "lsiw-step-08-ap-inbox";
+  return {
+    worker: {
+      name: "lsiw-step-08-portal",
+      entrypoint,
+      compatibilityDate: "2026-12-19",
+      // Without this, a Worker can't fetch the other parts' workers.dev addresses in the same account (error 1042).
+      compatibilityFlags: ["global_fetch_strictly_public"],
+      workersDev: true,
+      previewUrls: false,
+      observability: { enabled: true, logs: { enabled: true, invocationLogs: true } },
+      triggers: [
+        // Every 15 minutes: whose morning has come, and what was left lying.
+        triggers.scheduled({ schedule: "*/15 * * * *" }),
+        triggers.queue({ name: inbox, maxBatchSize: 5, maxBatchTimeout: 1, maxRetries: 5, retryDelay: 30, deadLetterQueue: `${inbox}-dlq` }),
+        triggers.queue({ name: `${inbox}-dlq`, maxBatchSize: 5, maxRetries: 5 }),
+      ],
+      env: {
+        AP_INBOX: bindings.queue({ name: inbox }),
+        /** Each sender's own key is made from this one and the sender's name. */
+        WEBHOOK_SIGNING_SECRET: bindings.secret(),
+        PORTAL_URL: at("portal", 8789),
+        CONNECTOR_ORIGIN: at("connector", 8787),
+        AGENT_HOST_URL: at("agent", 8788),
+        /** The connector's own database of people, companies and members, so there is one list of who belongs where. */
+        AUTH_DB: bindings.d1({ name: `lsiw-step-08-connector${prod ? "" : "-staging"}-auth`, id: process.env.PROD_D1_ID ?? "10ca1000-0000-4000-8000-000000000008" }),
+        HYPERDRIVE: bindings.hyperdrive({
+          id: process.env.PORTAL_HD_ID ?? "00000000000000000000000000000000",
+          dev: { connectionString: process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE ?? `postgres://local:${crypto.randomUUID()}@127.0.0.1:5432/step08` },
+        }),
+        BETTER_AUTH_SECRET: bindings.secret(),
+        /** Signs the cookie that carries a connection from /connect to /connect/callback. */
+        CONNECT_STATE_KEY: bindings.secret(),
+        /** The portal's OAuth client at the connector. It signs nobody in without their consent. */
+        CONNECTOR_CLIENT_ID: bindings.secret(),
+        CONNECTOR_CLIENT_SECRET: bindings.secret(),
+        /** The product's own identity at the agent host. */
+        OPERATOR_KEY: bindings.secret(),
+      },
+    },
+  };
+});

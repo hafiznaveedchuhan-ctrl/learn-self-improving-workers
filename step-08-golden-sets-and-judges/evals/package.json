@@ -1,0 +1,25 @@
+{
+  "name": "lsiw-step-08-evals",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "eval": "node --env-file-if-exists=../../.env scripts/run.ts",
+    "sign-off": "node scripts/sign-off.ts",
+    "grade": "node scripts/grade.ts",
+    "calibrate": "node --env-file-if-exists=../../.env scripts/calibrate.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc",
+    "check:architecture": "node scripts/check-architecture.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}
