@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "checked": "2026-12-28",
+  "currency": "USD per million tokens",
+  "sources": ["https://console.groq.com/docs/models", "https://console.groq.com/docs/prompt-caching", "https://platform.claude.com/docs/en/about-claude/pricing"],
+  "notes": "Groq: cached input is half price on the gpt-oss models and not offered on Qwen. Claude Haiku 5.5: prices for prompts up to 100,000 tokens, with the 5-minute cache.",
+  "models": {
+    "qwen/qwen3.8-27b": { "input": 0.8, "cacheRead": 0.8, "cacheWrite": 0.8, "output": 4.0 },
+    "openai/gpt-oss-20b": { "input": 0.17, "cacheRead": 0.085, "cacheWrite": 0.17, "output": 0.36 },
+    "openai/gpt-oss-120b": { "input": 0.33, "cacheRead": 0.165, "cacheWrite": 0.33, "output": 0.71 },
+    "claude-haiku-5-5": { "input": 0.1, "cacheRead": 0.01, "cacheWrite": 0.125, "output": 0.5 }
+  }
+}

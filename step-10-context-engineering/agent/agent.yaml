@@ -1,0 +1,23 @@
+# What the worker is. Its instructions are in prompts/. Every change here is a new version of the agent, made by "npm run apply".
+name: lsiw-step-10-ap-desk
+model:
+  provider: groq
+  id: qwen/qwen3.8-27b
+mcp_server:
+  name: stockroom
+  url: http://localhost:8787/mcp # the deployed connector's https address, once there is one
+tools:
+  - list_open_invoices
+  - get_invoice
+  - get_purchase_order
+  - get_goods_receipt
+  - propose_ready_to_pay
+  - submit_triage
+  # Only a month-end job has these three.
+  - read_progress
+  - write_progress
+  - submit_part
+# My design call for step 10 lives here: how a long job keeps its context small.
+month_end_context:
+  clear_over_tokens: 30000 # an estimate of the messages alone
+  keep_turns: 4 # one part: read the documents, read their orders and receipts, hand over, write the progress file

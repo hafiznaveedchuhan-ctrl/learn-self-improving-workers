@@ -1,0 +1,18 @@
+import { readdirSync, readFileSync } from "node:fs";
+
+// One rule per line: what a file may hold, and the only files that may hold it.
+const only: [RegExp, string[], string][] = [
+  [/['"]pg['"]|set_config\(|HYPERDRIVE/, ["db.ts"], "only db.ts talks to Postgres"],
+  [/OPERATOR_KEY|AGENT_HOST_URL/, ["host.ts"], "only host.ts talks to the agent host"],
+  [/CONNECTOR_CLIENT_SECRET|refresh_token/, ["host.ts", "connect.ts"], "a person's sign-in goes from connect.ts to host.ts"],
+  [/AUTH_DB|better-auth/, ["auth.ts"], "only auth.ts says who a person is"],
+  [/AP_INBOX/, ["queue.ts"], "only queue.ts puts work on the queue"],
+  [/WEBHOOK_SIGNING_SECRET/, ["webhook.ts"], "only webhook.ts proves a sender"],
+  [/new Html\(|text\/html/, ["html.ts"], "only html.ts makes HTML, and it escapes every value"],
+];
+for (const file of readdirSync("src").filter((name) => name.endsWith(".ts"))) {
+  const source = readFileSync(`src/${file}`, "utf8");
+  for (const [pattern, allowed, rule] of only) if (pattern.test(source) && !allowed.includes(file)) throw new Error(`src/${file}: ${rule}.`);
+  if (/<script|\.\.\/\.\.\/(agent|connector|worker)/.test(source)) throw new Error(`src/${file}: no page has a script, and no part imports another.`);
+}
+console.log("Architecture checks passed");
