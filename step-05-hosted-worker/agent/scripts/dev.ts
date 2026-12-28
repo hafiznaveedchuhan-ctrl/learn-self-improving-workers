@@ -1,0 +1,23 @@
+// The host on this computer, at http://localhost:8788. Start the connector first (npm run dev:local in connector/).
+// The model key stays in the .env it came from: the host reads it from this process, and no file gets a copy.
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { readFiles, ROOT } from "./files.ts";
+
+const { provider } = readFiles().agent.model;
+const keyName = provider === "groq" ? "GROQ_API_KEY" : "ANTHROPIC_API_KEY";
+const key = process.env[keyName];
+if (!key || key.startsWith("your-")) throw new Error(`${keyName} is missing from .env.`);
+if (existsSync(join(ROOT, ".dev.vars"))) throw new Error("Delete agent/.dev.vars: with it, the host would not read the key from this process.");
+
+const OPERATOR_KEY = randomBytes(32).toString("hex");
+writeFileSync(join(ROOT, ".env.host"), `AGENT_HOST_URL=http://localhost:8788\nOPERATOR_KEY=${OPERATOR_KEY}\n`);
+const server = spawn(process.execPath, [join(ROOT, "node_modules/cf/bin/cf"), "dev"], { cwd: ROOT, stdio: "inherit", windowsHide: true, env: { ...process.env, MODEL_API_KEY: key, OPERATOR_KEY } });
+server.on("exit", (code) => process.exit(code ?? 0));
+process.on("SIGINT", () => {
+  // On Windows, kill() stops cf but not the dev server that cf started.
+  if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(server.pid), "/T", "/F"], { windowsHide: true });
+  else server.kill();
+});
