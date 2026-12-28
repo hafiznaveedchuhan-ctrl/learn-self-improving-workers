@@ -1,0 +1,24 @@
+import type Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+
+/** A tool that this program runs itself. */
+export interface WorkerTool {
+  definition: Anthropic.Tool;
+  run(input: unknown): string | Promise<string>;
+}
+
+/** The connector's four read-only tools. The worker takes nothing else from it, whatever the server lists. */
+export const AP_TOOLS = ["list_open_invoices", "get_invoice", "get_purchase_order", "get_goods_receipt"] as const;
+
+export function defineTool<S extends z.ZodType>(name: string, description: string, schema: S, run: (input: z.infer<S>) => unknown): WorkerTool {
+  // One Zod schema gives both the JSON Schema the model reads and the runtime check.
+  const { $schema: _, ...inputSchema } = z.toJSONSchema(schema);
+  return {
+    definition: { name, description, input_schema: inputSchema as Anthropic.Tool.InputSchema },
+    run: (input) => {
+      const parsed = schema.safeParse(input);
+      if (!parsed.success) throw new Error(`Invalid input for ${name}: ${z.prettifyError(parsed.error)}`);
+      return JSON.stringify(run(parsed.data));
+    },
+  };
+}
