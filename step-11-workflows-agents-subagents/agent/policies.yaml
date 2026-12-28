@@ -1,0 +1,29 @@
+# My design call for step 5 lives here: what the worker may do alone, and what a session may spend.
+# allow runs at once, ask waits for a person, deny never runs. A tool that is not named is denied.
+name: lsiw-step-11-policies
+tools:
+  list_open_invoices: allow
+  get_invoice: allow
+  get_purchase_order: allow
+  get_goods_receipt: allow
+  propose_ready_to_pay: ask # the host refuses "allow" here
+  submit_triage: allow
+  read_progress: allow
+  write_progress: allow
+  submit_part: allow
+  investigate_exception: allow # it only reads, with three of the tools above
+session_budget:
+  turns: 15
+  dollars: 0.15
+  seconds: 120
+# One session of a month-end job. When it runs out, the next session goes on where this one stopped.
+month_end_budget:
+  turns: 200
+  dollars: 5
+  seconds: 3600
+# One call of investigate_exception. Its dollars and its time are taken from the session's own budget.
+investigation_budget:
+  turns: 6
+  dollars: 0.03
+  seconds: 45
+investigations_per_session: 3

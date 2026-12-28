@@ -1,0 +1,9 @@
+# Changelog of the exceptions steps
+
+Newest first. `exceptions.md` takes the place of `<how_to_work>` in `instructions.md` when a payment run gives a session the documents that code could not settle. The same rules hold as for the instructions: each entry names the text by its hash, and `npm run eval:shapes` (in `evals/`) gives the numbers.
+
+## v1, 2026-12-29, sha256:cf32503f5d4e
+
+- The session gets its documents by number. It lists nothing and proposes nothing.
+- The subagent is not named here. Its tool describes itself, so that taking it out needs no change of this text.
+- **Not measured yet.** No real model has run on this version, so there are no numbers.
