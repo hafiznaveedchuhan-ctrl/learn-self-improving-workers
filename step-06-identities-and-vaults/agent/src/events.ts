@@ -1,0 +1,58 @@
+import type { Stop } from "./limits.ts";
+import { ModelCallError, type ModelReply } from "./model.ts";
+import type { Usage } from "./prices.ts";
+
+/** What let a tool call run, or stopped it. "asked" is a call that waits for a person. */
+export type Permission = "allowed" | "denied" | "asked" | "approved" | "rejected";
+
+interface Version {
+  id: string;
+  version: number;
+}
+
+/** Everything a session tells the outside. No event holds a key, a token, a prompt or a tool's result. */
+export type SessionEvent =
+  | { type: "session.started"; part: number; org_id: string; owner: string; trigger: string; model: string; provider: string; agent: Version; environment: Version; policies: Version; budget: { turns: number; dollars: number; seconds: number } }
+  | ({ type: "model.completed"; started: string; turn: number; attempt: number; request_id: string; stop_reason: string | null; dollars: number } & Usage)
+  | { type: "model.failed"; started: string; turn: number; attempt: number; request_id?: string; status?: number; error: string }
+  | { type: "tool.completed"; started: string; id: string; name: string; permission: Permission; input: string; error?: string }
+  | { type: "network.refused"; host: string; why: string }
+  | { type: "session.waiting"; pending: { subject: string; summary: string }[]; dollars: number; turns: number; seconds: number }
+  | { type: "session.ended"; stop: Stop; accepted: boolean; sign_in_again?: true; problems: string[]; answer: string; dollars: number; turns: number; seconds: number };
+
+export type StoredEvent = SessionEvent & { seq: number; time: string };
+export type Emit = (event: SessionEvent) => void;
+
+const shorten = (text: string) => (text.length > 200 ? `${text.slice(0, 200)}...` : text);
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** Turns what the loop does into events. */
+export class Recorder {
+  private readonly emit: Emit;
+  constructor(emit: Emit) {
+    this.emit = emit;
+  }
+
+  async modelCall(turn: number, attempt: number, costOf: (usage: Usage) => number, call: () => Promise<ModelReply>): Promise<ModelReply> {
+    const started = new Date().toISOString();
+    try {
+      const reply = await call();
+      const { inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens } = reply;
+      this.emit({ type: "model.completed", started, turn, attempt, request_id: reply.requestId, stop_reason: reply.stopReason, dollars: costOf(reply), inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens });
+      return reply;
+    } catch (error) {
+      const { requestId, status } = error instanceof ModelCallError ? error : { requestId: undefined, status: undefined };
+      this.emit({ type: "model.failed", started, turn, attempt, error: shorten(messageOf(error)), ...(requestId && { request_id: requestId }), ...(status && { status }) });
+      throw error;
+    }
+  }
+
+  /** `run` reports its own failure, because a failed tool is a result and not an exception. */
+  async toolCall<T>(call: { id: string; name: string; input: unknown }, permission: Permission, run: () => Promise<T>, errorOf: (result: T) => string | undefined): Promise<T> {
+    const started = new Date().toISOString();
+    const result = await run();
+    const error = errorOf(result);
+    this.emit({ type: "tool.completed", started, id: call.id, name: call.name, permission, input: shorten(JSON.stringify(call.input) ?? ""), ...(error !== undefined && { error: shorten(error) }) });
+    return result;
+  }
+}

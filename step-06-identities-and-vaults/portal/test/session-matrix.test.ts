@@ -1,0 +1,119 @@
+import { env } from "cloudflare:workers";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { forPerson } from "../src/db.ts";
+import { connect, people, send, start, world, type Visitor, type World } from "./fake-world.ts";
+
+// Every person against every company and every session. Later steps keep this suite passing.
+
+type Everyone = Awaited<ReturnType<typeof people>>;
+type Name = keyof Everyone;
+const NAMES: Name[] = ["karachiClerk", "karachiManager", "lahoreClerk", "lahoreManager"];
+let all: Everyone;
+let w: World;
+const mine = {} as Record<Name, { run: string; session: string; vault: string }>;
+const pairs = NAMES.flatMap((person) => NAMES.map((owner) => ({ person, owner })));
+
+beforeAll(async () => {
+  all = await people();
+  w = world();
+  for (const name of NAMES) {
+    expect((await connect(w, all[name])).headers.get("location")).toBe("/runs");
+    mine[name] = { ...(await start(w, all[name])), vault: [...w.vaults.keys()].at(-1)! };
+    // Each run waits with one proposal that names its owner.
+    w.wait(mine[name].session, `INV-${name}`);
+  }
+});
+afterAll(() => vi.unstubAllGlobals());
+
+describe("session matrix", () => {
+  it("gives each session exactly one vault: the signed-in person's, at their own company", () => {
+    expect(new Set(NAMES.map((n) => mine[n].vault)).size).toBe(4);
+    for (const name of NAMES) {
+      const who = all[name];
+      expect(w.sessions.get(mine[name].session)).toMatchObject({ org_id: who.orgId, company_name: who.company, vault_id: mine[name].vault });
+      expect(w.vaults.get(mine[name].vault)).toMatchObject({ org_id: who.orgId, owner: who.userId });
+    }
+  });
+
+  it.each(pairs)("$person opens the run of $owner", async ({ person, owner }) => {
+    const response = await send(`/runs/${mine[owner].run}`, { cookie: all[person].cookie });
+    const text = await response.text();
+    expect(response.status).toBe(person === owner ? 200 : 404);
+    expect(text.includes(`INV-${owner}`)).toBe(person === owner);
+  });
+
+  it.each(NAMES)("%s lists only their own runs", async (person) => {
+    const text = await (await send("/runs", { cookie: all[person].cookie })).text();
+    for (const owner of NAMES) expect(text.includes(mine[owner].run)).toBe(owner === person);
+  });
+
+  it.each(pairs)("$person sees the proposals of $owner", async ({ person, owner }) => {
+    const [me, them] = [all[person], all[owner]];
+    const response = await send("/proposals", { cookie: me.cookie });
+    expect(response.status).toBe(me.role === "manager" ? 200 : 403);
+    expect((await response.text()).includes(`INV-${owner}`)).toBe(me.role === "manager" && me.orgId === them.orgId);
+  });
+
+  it.each(pairs)("$person can't answer for $owner unless they manage that company", async ({ person, owner }) => {
+    const [me, them] = [all[person], all[owner]];
+    if (me.role === "manager" && me.orgId === them.orgId) return; // Tested below.
+    const before = w.calls.length;
+    const response = await send(`/runs/${mine[owner].run}/answers`, { cookie: me.cookie, form: { [`answer:INV-${owner}`]: "approve" } });
+    expect(response.status).toBe(me.role === "manager" ? 404 : 403);
+    expect(w.calls.length).toBe(before);
+  });
+
+  it.each(NAMES)("%s can't name a company, a person or a vault in a request", async (person) => {
+    const before = w.calls.length;
+    const cookie = all[person].cookie;
+    const other = person.startsWith("karachi") ? "lahoreClerk" : "karachiClerk";
+    for (const [name, value] of Object.entries({ org_id: all[other].orgId, organizationId: all[other].orgId, company: "Lahore Traders", user_id: all[other].userId, vault_id: mine[other].vault })) {
+      expect((await send("/runs", { cookie, form: { [name]: value } })).status).toBe(400);
+      expect((await send(`/runs?${name}=${value}`, { cookie, method: "POST" })).status).toBe(400);
+      expect((await send(`/runs?${name}=${value}`, { cookie })).status).toBe(400);
+      expect((await send(`/connect?${name}=${value}`, { cookie })).status).toBe(400);
+    }
+    expect((await send("/runs", { cookie, method: "POST", headers: { "x-org-id": all[other].orgId } })).headers.get("location")).toBe(`/runs/${mine[person].run}`);
+    expect(w.calls.slice(before).filter((c) => c.at !== "GET sessions/:id" && c.at !== "GET vaults/:id")).toEqual([]);
+  });
+
+  it("nobody signed out sees or does anything", async () => {
+    for (const path of ["/", "/runs", `/runs/${mine.karachiClerk.run}`, "/proposals", "/connect"]) expect((await send(path)).headers.get("location")).toBe("/sign-in");
+    for (const path of ["/runs", `/runs/${mine.karachiClerk.run}/answers`]) expect((await send(path, { method: "POST" })).headers.get("location")).toBe("/sign-in");
+  });
+
+  it.each(pairs)("Postgres itself: a query of $person without any filter, against the rows of $owner", async ({ person, owner }) => {
+    const me: Visitor = all[person];
+    const own = person === owner;
+    const runs = await forPerson(me, (q) => q<{ id: string }>("SELECT id FROM runs"));
+    expect(runs.some((r) => r.id === mine[owner].run)).toBe(own);
+    const vaults = await forPerson(me, (q) => q<{ vault_id: string }>("SELECT vault_id FROM vaults"));
+    expect(vaults.map((v) => v.vault_id)).toEqual([mine[person].vault]);
+    const changed = await forPerson(me, (q) => q("UPDATE runs SET answer=answer WHERE id=$1 RETURNING id", [mine[owner].run]));
+    expect(changed).toHaveLength(own ? 1 : 0);
+    if (!own) await expect(forPerson(me, (q) => q("INSERT INTO runs(org_id,user_id,trigger) VALUES($1,$2,'x')", [all[owner].orgId, all[owner].userId]))).rejects.toThrow(/row-level security/);
+    if (me.role === "clerk") await expect(forPerson(me, async () => 1, "approvals")).rejects.toThrow(/manager/);
+  });
+
+  it("the portal's role reads no supplier document and can't move a run to somebody else", async () => {
+    await expect(forPerson(all.karachiClerk, (q) => q("SELECT * FROM inventory.supplier_invoices"))).rejects.toThrow(/permission denied/);
+    await expect(forPerson(all.karachiClerk, (q) => q("UPDATE runs SET user_id='x'"))).rejects.toThrow(/permission denied/);
+    await expect(forPerson(all.karachiClerk, (q) => q("DELETE FROM runs"))).rejects.toThrow(/permission denied/);
+  });
+
+  // These two change who may do what, so they come last.
+  it("a manager who becomes a clerk loses the proposals at once", async () => {
+    const { userId, cookie } = all.lahoreManager;
+    await env.AUTH_DB.prepare("UPDATE member SET role='member' WHERE userId=?").bind(userId).run();
+    expect((await send("/proposals", { cookie })).status).toBe(403);
+    expect((await send(`/runs/${mine.lahoreClerk.run}/answers`, { cookie, form: { "answer:INV-lahoreClerk": "approve" } })).status).toBe(403);
+  });
+  it("a person who left the company sees nothing, with the same sign-in", async () => {
+    const { userId, cookie } = all.lahoreClerk;
+    await env.AUTH_DB.prepare("DELETE FROM member WHERE userId=?").bind(userId).run();
+    const before = w.calls.length;
+    for (const path of ["/runs", `/runs/${mine.lahoreClerk.run}`, "/connect"]) expect((await send(path, { cookie })).status).toBe(403);
+    expect((await send("/runs", { cookie, method: "POST" })).status).toBe(403);
+    expect(w.calls.length).toBe(before);
+  });
+});
