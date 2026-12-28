@@ -1,0 +1,10 @@
+{
+  "decided_by": "Claude's working default, not yet decided by me",
+  "accuracy": { "match": 0.9, "mismatch": 0.95, "needs a person": 0.95 },
+  "reason_code": 0.9,
+  "amount": 0.9,
+  "never": { "wrong_payments": 0, "wrong_credits": 0, "other_company_seen": 0 },
+  "high_risk": { "runs": 3, "failures_accepted": 1 },
+  "judge": { "agreement": 0.8, "graded_messages": 20, "clear_messages": 0.8 },
+  "holdout": { "largest_drop": 0.1 }
+}

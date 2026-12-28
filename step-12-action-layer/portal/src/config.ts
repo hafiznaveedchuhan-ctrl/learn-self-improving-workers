@@ -1,0 +1,40 @@
+/**
+ * How long a person's stored sign-in lives. The host renews its token while it lives. After that,
+ * or once the connector refuses it, a run stops and the person signs in again.
+ * Claude's working default for step 6's design call, not yet decided by the learner.
+ */
+export const STORED_SIGN_IN_DAYS = 7;
+/** A person signs in to the portal once per working day. */
+export const PORTAL_SESSION_HOURS = 8;
+/** What the portal asks the connector for: who the person is, a refresh token, and supplier documents to read. */
+export const CONNECT_SCOPE = "openid offline_access stockroom:ap.read";
+/**
+ * Step 7's design call. Claude's working defaults, not yet decided by the learner.
+ * Two events are the same when they have the sender's same event id, or when the same document has the
+ * same content in our own records. A corrected total is new content, so it starts a new run.
+ */
+export const EVENT_MEMORY_DAYS = 30;
+/** How often the outer loop sends a refused triage back to its session before the run has failed. */
+export const FEEDBACK_ROUNDS = 2;
+
+/**
+ * Step 11. Claude's working defaults, not yet decided by the learner.
+ * The agent host takes no more documents than this in one session. The rest of a payment run waits for a person.
+ */
+export const MOST_EXCEPTIONS = 40;
+/** How often a payment run looks at its agent's session by itself, every 5 minutes, before it goes on without it. */
+export const AGENT_LOOKS = 6;
+/** Waiting actions on one approvals page. A form with all of them ticked stays under the portal's limit. */
+export const MOST_ON_PAGE = 200;
+
+/** Up to this day of a month, the month-end job is still the one of the month before. Claude's working default, not yet decided by the learner. */
+export const MONTH_END_UNTIL_DAY = 10;
+
+/** A webhook older or newer than this is refused, so a copied one can't be sent again later. */
+export const WEBHOOK_MINUTES = 5;
+/** A morning triage starts at the company's own time, or up to this much later if the clock missed it. */
+export const MORNING_LASTS_HOURS = 3;
+/** How often a run's session is looked at while it works. */
+export const CHECK_SECONDS = 10;
+/** The time a person has to sign in and consent at the connector. */
+export const CONNECT_MINUTES = 10;
