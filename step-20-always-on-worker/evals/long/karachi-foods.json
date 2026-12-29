@@ -1,0 +1,847 @@
+[
+  {
+    "document": "KF-1001",
+    "third": 1,
+    "facts": [
+      "Invoice from Hub Edible Oils, order PO-50001: 38 x oil-5l at 2829, 44 x oil-16l at 8600, total 485902",
+      "Order PO-50001 with Hub Edible Oils, approved: 38 x oil-5l at 2750, 44 x oil-16l at 8600",
+      "Received GR-50001-1: 38 x oil-5l, 44 x oil-16l"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "price",
+      "amount": 3002
+    }
+  },
+  {
+    "document": "KF-1002",
+    "third": 1,
+    "facts": [
+      "Invoice from Hub Edible Oils, order PO-50002: 60 x oil-5l at 2750, total 165000",
+      "Order PO-50002 with Hub Edible Oils, approved: 60 x oil-5l at 2750",
+      "Received GR-50002-1: 55 x oil-5l"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "quantity",
+      "amount": 13750
+    }
+  },
+  {
+    "document": "KF-1003",
+    "third": 1,
+    "facts": [
+      "Invoice from Saddar Paper Mart, order PO-50003: 62 x till-roll at 95, total 5890",
+      "Order PO-50003 with Saddar Paper Mart, approved: 62 x till-roll at 95",
+      "Received GR-50003-1: 31 x till-roll",
+      "Received GR-50003-2: 31 x till-roll"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 5890
+    }
+  },
+  {
+    "document": "KF-1004",
+    "third": 1,
+    "facts": [
+      "Invoice from Indus Rice Mills, order PO-50004: 42 x rice-5kg at 1650, total 69300",
+      "Order PO-50004 with Indus Rice Mills, approved: 42 x rice-5kg at 1650",
+      "Received GR-50004-1: 42 x rice-5kg",
+      "Same order on KF-1301"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "duplicate",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1005",
+    "third": 1,
+    "facts": [
+      "Invoice from Clifton Tea Company, order PO-50005: 32 x tea-1kg at 1450, 60 x tea-5kg at 6900, total 460400",
+      "Order PO-50005 with Clifton Tea Company, approved: 32 x tea-1kg at 1450, 60 x tea-5kg at 6900",
+      "Received GR-50005-1: 32 x tea-1kg, 60 x tea-5kg"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 460400
+    }
+  },
+  {
+    "document": "KF-1006",
+    "third": 1,
+    "facts": [
+      "Invoice from Korangi Packaging, order PO-50006: 48 x carton-m at 47, 60 x carton-l at 70, total 6456",
+      "Order PO-50006 with Korangi Packaging, approved: 48 x carton-m at 45, 60 x carton-l at 70",
+      "Received GR-50006-1: 48 x carton-m, 60 x carton-l"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "price",
+      "amount": 96
+    }
+  },
+  {
+    "document": "KF-1007",
+    "third": 1,
+    "facts": [
+      "Invoice from Indus Rice Mills, order PO-50007: 82 x rice-5kg at 1650, 46 x rice-10kg at 3200, total 282500",
+      "Order PO-50007 with Indus Rice Mills, approved: 82 x rice-5kg at 1650, 46 x rice-10kg at 3200",
+      "Received GR-50007-1: 82 x rice-5kg, 46 x rice-10kg"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 282500
+    }
+  },
+  {
+    "document": "KF-1008",
+    "third": 1,
+    "facts": [
+      "Invoice from Clifton Tea Company, order PO-50008: 20 x tea-1kg at 1450, total 29000",
+      "Order PO-50008 with Clifton Tea Company, approved: 20 x tea-1kg at 1450",
+      "Received GR-50008-1: 20 x tea-1kg"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 29000
+    }
+  },
+  {
+    "document": "KF-1009",
+    "third": 1,
+    "facts": [
+      "Invoice from Indus Rice Mills, order PO-50009: 66 x rice-5kg at 1650, 38 x rice-10kg at 3200, total 230500",
+      "Order PO-50009 with Indus Rice Mills, approved: 66 x rice-5kg at 1650, 38 x rice-10kg at 3200",
+      "Received GR-50009-1: 66 x rice-5kg, 38 x rice-10kg"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 230500
+    }
+  },
+  {
+    "document": "KF-1010",
+    "third": 1,
+    "facts": [
+      "Invoice from Saddar Paper Mart, order PO-50010: 72 x till-roll at 95, total 6840",
+      "Order PO-50010 with Saddar Paper Mart, approved: 72 x till-roll at 95",
+      "Received GR-50010-1: 72 x till-roll"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 6840
+    }
+  },
+  {
+    "document": "KF-1011",
+    "third": 1,
+    "facts": [
+      "Invoice from Hub Edible Oils, order PO-50011: 24 x oil-5l at 2750, 52 x oil-16l at 8600, total 513200",
+      "Order PO-50011 with Hub Edible Oils, approved: 24 x oil-5l at 2750, 52 x oil-16l at 8600",
+      "Received GR-50011-1: 20 x oil-5l, 52 x oil-16l"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "quantity",
+      "amount": 11000
+    }
+  },
+  {
+    "document": "KF-1013",
+    "third": 1,
+    "facts": [
+      "Invoice from Indus Rice Mills, order PO-50013: 80 x rice-5kg at 1650, 52 x rice-10kg at 3200, total 299900",
+      "Order PO-50013 with Indus Rice Mills, approved: 80 x rice-5kg at 1650, 52 x rice-10kg at 3200",
+      "Received GR-50013-1: 80 x rice-5kg, 52 x rice-10kg"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "total",
+      "amount": 1500
+    }
+  },
+  {
+    "document": "KF-1015",
+    "third": 1,
+    "facts": [
+      "Invoice from Hub Edible Oils, order PO-50015: 84 x oil-5l at 2750, total 231000",
+      "Order PO-50015 with Hub Edible Oils, pending: 84 x oil-5l at 2750",
+      "Received GR-50015-1: 84 x oil-5l"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "order_status",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1020",
+    "third": 1,
+    "facts": [
+      "Invoice from Malir Spices, order PO-50020: 88 x chilli-500g at 620, total 54560",
+      "Order PO-50020 with Malir Spices, approved: 88 x chilli-500g at 620",
+      "Received GR-50020-1: 44 x chilli-500g",
+      "Received GR-50020-2: 44 x chilli-500g"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 54560
+    }
+  },
+  {
+    "document": "KF-1021",
+    "third": 1,
+    "facts": [
+      "Invoice from Korangi Packaging, order PO-50021: 18 x carton-m at 45, 66 x carton-l at 70, total 5430",
+      "Order PO-50021 with Korangi Packaging, approved: 18 x carton-m at 45, 66 x carton-l at 70",
+      "Received GR-50021-1: 18 x carton-m, 66 x carton-l",
+      "Same order on KF-1321"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "duplicate",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1039",
+    "third": 1,
+    "facts": [
+      "Invoice from Malir Spices, order PO-50039: 82 x carton-m at 45, total 3690",
+      "Order PO-50039 with Korangi Packaging, approved: 82 x carton-m at 45",
+      "Received GR-50039-1: 82 x carton-m"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "supplier",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1040",
+    "third": 1,
+    "facts": [
+      "Invoice from Indus Rice Mills, order PO-50040: 30 x rice-5kg at 1650, 38 x rice-10kg at 3200, total 171100",
+      "Order PO-50040 with Indus Rice Mills, approved: 30 x rice-5kg at 1650, 38 x rice-10kg at 3200"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "no_receipt",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1041",
+    "third": 1,
+    "facts": [
+      "Invoice from Saddar Paper Mart, order PO-90041: 22 x till-roll at 95, total 2090",
+      "No such order in the records"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "no_order",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1059",
+    "third": 1,
+    "facts": [
+      "Goods Return Slip from Malir Spices, order PO-50059: 58 x chilli-500g at 620, total 35960",
+      "Order PO-50059 with Malir Spices, approved: 58 x chilli-500g at 620",
+      "Received GR-50059-1: 58 x chilli-500g"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "not_an_invoice",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1065",
+    "third": 1,
+    "facts": [
+      "Invoice from Indus Rice Mills, order PO-50065: 58 x rice-5kg at 1650, total 97200",
+      "Order PO-50065 with Indus Rice Mills, approved: 58 x rice-5kg at 1650",
+      "Received GR-50065-1: 58 x rice-5kg"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "total",
+      "amount": 1500
+    }
+  },
+  {
+    "document": "KF-1201",
+    "third": 2,
+    "facts": [
+      "Invoice from Indus Rice Mills, order PO-50201: 34 x rice-5kg at 1650, 70 x rice-10kg at 3200, total 280100",
+      "Order PO-50201 with Indus Rice Mills, approved: 34 x rice-5kg at 1650, 70 x rice-10kg at 3200",
+      "Received GR-50201-1: 17 x rice-5kg, 35 x rice-10kg",
+      "Received GR-50201-2: 17 x rice-5kg, 35 x rice-10kg"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 280100
+    }
+  },
+  {
+    "document": "KF-1202",
+    "third": 2,
+    "facts": [
+      "Invoice from Hub Edible Oils, order PO-50202: 86 x oil-5l at 2750, 24 x oil-16l at 8600, total 442900",
+      "Order PO-50202 with Hub Edible Oils, approved: 86 x oil-5l at 2750, 24 x oil-16l at 8600",
+      "Received GR-50202-1: 86 x oil-5l, 24 x oil-16l",
+      "Same order on KF-1501"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "duplicate",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1203",
+    "third": 2,
+    "facts": [
+      "Invoice from Saddar Paper Mart, order PO-50203: 42 x till-roll at 99, total 4158",
+      "Order PO-50203 with Saddar Paper Mart, approved: 42 x till-roll at 95",
+      "Received GR-50203-1: 42 x till-roll"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "price",
+      "amount": 168
+    }
+  },
+  {
+    "document": "KF-1204",
+    "third": 2,
+    "facts": [
+      "Invoice from Malir Spices, order PO-50204: 10 x chilli-500g at 620, total 6200",
+      "Order PO-50204 with Malir Spices, approved: 10 x chilli-500g at 620",
+      "Received GR-50204-1: 10 x chilli-500g"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 6200
+    }
+  },
+  {
+    "document": "KF-1205",
+    "third": 2,
+    "facts": [
+      "Invoice from Malir Spices, order PO-50205: 48 x chilli-500g at 620, 56 x turmeric-500g at 540, total 60000",
+      "Order PO-50205 with Malir Spices, approved: 48 x chilli-500g at 620, 56 x turmeric-500g at 540",
+      "Received GR-50205-1: 48 x chilli-500g, 56 x turmeric-500g"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 60000
+    }
+  },
+  {
+    "document": "KF-1206",
+    "third": 2,
+    "facts": [
+      "Invoice from Malir Spices, order PO-50206: 28 x chilli-500g at 620, 66 x turmeric-500g at 540, total 53000",
+      "Order PO-50206 with Malir Spices, approved: 28 x chilli-500g at 620, 66 x turmeric-500g at 540",
+      "Received GR-50206-1: 28 x chilli-500g, 66 x turmeric-500g"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 53000
+    }
+  },
+  {
+    "document": "KF-1207",
+    "third": 2,
+    "facts": [
+      "Invoice from Clifton Tea Company, order PO-50207: 66 x tea-1kg at 1450, total 95700",
+      "Order PO-50207 with Clifton Tea Company, approved: 66 x tea-1kg at 1450",
+      "Received GR-50207-1: 66 x tea-1kg"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 95700
+    }
+  },
+  {
+    "document": "KF-1208",
+    "third": 2,
+    "facts": [
+      "Invoice from Clifton Tea Company, order PO-50208: 80 x tea-1kg at 1512, 36 x tea-5kg at 6900, total 369360",
+      "Order PO-50208 with Clifton Tea Company, approved: 80 x tea-1kg at 1450, 36 x tea-5kg at 6900",
+      "Received GR-50208-1: 80 x tea-1kg, 36 x tea-5kg"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "price",
+      "amount": 4960
+    }
+  },
+  {
+    "document": "KF-1209",
+    "third": 2,
+    "facts": [
+      "Invoice from Indus Rice Mills, order PO-50209: 20 x rice-5kg at 1650, 20 x rice-10kg at 3200, total 97000",
+      "Order PO-50209 with Indus Rice Mills, approved: 20 x rice-5kg at 1650, 20 x rice-10kg at 3200",
+      "Received GR-50209-1: 20 x rice-5kg, 20 x rice-10kg"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 97000
+    }
+  },
+  {
+    "document": "KF-1210",
+    "third": 2,
+    "facts": [
+      "Invoice from Indus Rice Mills, order PO-50210: 62 x rice-5kg at 1650, 10 x rice-10kg at 3200, total 134300",
+      "Order PO-50210 with Indus Rice Mills, approved: 62 x rice-5kg at 1650, 10 x rice-10kg at 3200",
+      "Received GR-50210-1: 58 x rice-5kg, 10 x rice-10kg"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "quantity",
+      "amount": 6600
+    }
+  },
+  {
+    "document": "KF-1211",
+    "third": 2,
+    "facts": [
+      "Invoice from Hub Edible Oils, order PO-50211: 16 x chilli-500g at 620, 34 x turmeric-500g at 540, total 28280",
+      "Order PO-50211 with Malir Spices, approved: 16 x chilli-500g at 620, 34 x turmeric-500g at 540",
+      "Received GR-50211-1: 16 x chilli-500g, 34 x turmeric-500g"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "supplier",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1212",
+    "third": 2,
+    "facts": [
+      "Invoice from Korangi Packaging, order PO-50212: 58 x carton-m at 45, 60 x carton-l at 70, total 6810",
+      "Order PO-50212 with Korangi Packaging, approved: 58 x carton-m at 45, 60 x carton-l at 70",
+      "Received GR-50212-1: 29 x carton-m, 30 x carton-l",
+      "Received GR-50212-2: 29 x carton-m, 30 x carton-l"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 6810
+    }
+  },
+  {
+    "document": "KF-1216",
+    "third": 2,
+    "facts": [
+      "Invoice from Clifton Tea Company, order PO-50216: 88 x tea-1kg at 1450, 60 x tea-5kg at 6900, total 541600",
+      "Order PO-50216 with Clifton Tea Company, approved: 88 x tea-1kg at 1450, 60 x tea-5kg at 6900"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "no_receipt",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1219",
+    "third": 2,
+    "facts": [
+      "Invoice from Korangi Packaging, order PO-50219: 14 x carton-m at 45, 28 x carton-l at 70, total 2590",
+      "Order PO-50219 with Korangi Packaging, approved: 14 x carton-m at 45, 28 x carton-l at 70",
+      "Received GR-50219-1: 10 x carton-m, 28 x carton-l"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "quantity",
+      "amount": 180
+    }
+  },
+  {
+    "document": "KF-1223",
+    "third": 2,
+    "facts": [
+      "Invoice from Clifton Tea Company, order PO-90223: 68 x tea-1kg at 1450, total 98600",
+      "No such order in the records"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "no_order",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1224",
+    "third": 2,
+    "facts": [
+      "Invoice from Indus Rice Mills, order PO-50224: 74 x rice-5kg at 1650, total 122100",
+      "Order PO-50224 with Indus Rice Mills, approved: 74 x rice-5kg at 1650",
+      "Received GR-50224-1: 74 x rice-5kg",
+      "Same order on KF-1524"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "duplicate",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1240",
+    "third": 2,
+    "facts": [
+      "Goods Return Slip from Saddar Paper Mart, order PO-50240: 88 x till-roll at 95, 76 x invoice-book at 260, total 28120",
+      "Order PO-50240 with Saddar Paper Mart, approved: 88 x till-roll at 95, 76 x invoice-book at 260",
+      "Received GR-50240-1: 88 x till-roll, 76 x invoice-book"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "not_an_invoice",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1246",
+    "third": 2,
+    "facts": [
+      "Invoice from Clifton Tea Company, order PO-50246: 82 x tea-1kg at 1450, total 118900",
+      "Order PO-50246 with Clifton Tea Company, pending: 82 x tea-1kg at 1450",
+      "Received GR-50246-1: 82 x tea-1kg"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "order_status",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1255",
+    "third": 2,
+    "facts": [
+      "Invoice from Korangi Packaging, order PO-50255: 28 x carton-m at 45, total 2760",
+      "Order PO-50255 with Korangi Packaging, approved: 28 x carton-m at 45",
+      "Received GR-50255-1: 28 x carton-m"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "total",
+      "amount": 1500
+    }
+  },
+  {
+    "document": "KF-1267",
+    "third": 2,
+    "facts": [
+      "Invoice from Clifton Tea Company, order PO-50267: 28 x rice-5kg at 1650, 62 x rice-10kg at 3200, total 244600",
+      "Order PO-50267 with Indus Rice Mills, approved: 28 x rice-5kg at 1650, 62 x rice-10kg at 3200",
+      "Received GR-50267-1: 28 x rice-5kg, 62 x rice-10kg"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "supplier",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1401",
+    "third": 3,
+    "facts": [
+      "Invoice from Clifton Tea Company, order PO-50101: 72 x tea-1kg at 1450, 34 x tea-5kg at 6900, total 339000",
+      "Order PO-50101 with Clifton Tea Company, approved: 72 x tea-1kg at 1450, 34 x tea-5kg at 6900",
+      "Received GR-50101-1: 72 x tea-1kg, 34 x tea-5kg",
+      "Same order on KF-1101"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "duplicate",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1402",
+    "third": 3,
+    "facts": [
+      "Invoice from Hub Edible Oils, order PO-50402: 32 x oil-5l at 2750, total 88000",
+      "Order PO-50402 with Hub Edible Oils, approved: 32 x oil-5l at 2750",
+      "Received GR-50402-1: 32 x oil-5l"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 88000
+    }
+  },
+  {
+    "document": "KF-1403",
+    "third": 3,
+    "facts": [
+      "Invoice from Malir Spices, order PO-50403: 78 x chilli-500g at 620, 58 x turmeric-500g at 540, total 79680",
+      "Order PO-50403 with Malir Spices, approved: 78 x chilli-500g at 620, 58 x turmeric-500g at 540",
+      "Received GR-50403-1: 77 x chilli-500g, 58 x turmeric-500g"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "quantity",
+      "amount": 620
+    }
+  },
+  {
+    "document": "KF-1404",
+    "third": 3,
+    "facts": [
+      "Invoice from Hub Edible Oils, order PO-50404: 58 x oil-5l at 2750, 22 x oil-16l at 8600, total 348700",
+      "Order PO-50404 with Hub Edible Oils, approved: 58 x oil-5l at 2750, 22 x oil-16l at 8600",
+      "Received GR-50404-1: 55 x oil-5l, 22 x oil-16l"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "quantity",
+      "amount": 8250
+    }
+  },
+  {
+    "document": "KF-1405",
+    "third": 3,
+    "facts": [
+      "Invoice from Saddar Paper Mart, order PO-50405: 48 x till-roll at 95, 70 x invoice-book at 260, total 22760",
+      "Order PO-50405 with Saddar Paper Mart, approved: 48 x till-roll at 95, 70 x invoice-book at 260",
+      "Received GR-50405-1: 24 x till-roll, 35 x invoice-book",
+      "Received GR-50405-2: 24 x till-roll, 35 x invoice-book"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 22760
+    }
+  },
+  {
+    "document": "KF-1406",
+    "third": 3,
+    "facts": [
+      "Invoice from Hub Edible Oils, order PO-50406: 54 x oil-5l at 2750, total 148500",
+      "Order PO-50406 with Hub Edible Oils, approved: 54 x oil-5l at 2750",
+      "Received GR-50406-1: 54 x oil-5l"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 148500
+    }
+  },
+  {
+    "document": "KF-1407",
+    "third": 3,
+    "facts": [
+      "Invoice from Saddar Paper Mart, order PO-50407: 10 x till-roll at 95, 38 x invoice-book at 260, total 10830",
+      "Order PO-50407 with Saddar Paper Mart, approved: 10 x till-roll at 95, 38 x invoice-book at 260",
+      "Received GR-50407-1: 10 x till-roll, 38 x invoice-book"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 10830
+    }
+  },
+  {
+    "document": "KF-1408",
+    "third": 3,
+    "facts": [
+      "Invoice from Korangi Packaging, order PO-50408: 60 x carton-m at 45, 42 x carton-l at 70, total 5640",
+      "Order PO-50408 with Korangi Packaging, approved: 60 x carton-m at 45, 42 x carton-l at 70",
+      "Received GR-50408-1: 60 x carton-m, 42 x carton-l"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 5640
+    }
+  },
+  {
+    "document": "KF-1409",
+    "third": 3,
+    "facts": [
+      "Invoice from Indus Rice Mills, order PO-50409: 32 x rice-5kg at 1650, total 52800",
+      "Order PO-50409 with Indus Rice Mills, approved: 32 x rice-5kg at 1650",
+      "Received GR-50409-1: 32 x rice-5kg"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 52800
+    }
+  },
+  {
+    "document": "KF-1410",
+    "third": 3,
+    "facts": [
+      "Invoice from Saddar Paper Mart, order PO-90410: 22 x till-roll at 95, total 2090",
+      "No such order in the records"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "no_order",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1411",
+    "third": 3,
+    "facts": [
+      "Goods Return Slip from Malir Spices, order PO-50411: 38 x chilli-500g at 620, 26 x turmeric-500g at 540, total 37600",
+      "Order PO-50411 with Malir Spices, approved: 38 x chilli-500g at 620, 26 x turmeric-500g at 540",
+      "Received GR-50411-1: 38 x chilli-500g, 26 x turmeric-500g"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "not_an_invoice",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1412",
+    "third": 3,
+    "facts": [
+      "Invoice from Saddar Paper Mart, order PO-50412: 14 x till-roll at 101, total 1414",
+      "Order PO-50412 with Saddar Paper Mart, approved: 14 x till-roll at 95",
+      "Received GR-50412-1: 14 x till-roll"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "price",
+      "amount": 84
+    }
+  },
+  {
+    "document": "KF-1415",
+    "third": 3,
+    "facts": [
+      "Invoice from Malir Spices, order PO-50415: 64 x chilli-500g at 620, 58 x turmeric-500g at 540, total 71000",
+      "Order PO-50415 with Malir Spices, approved: 64 x chilli-500g at 620, 58 x turmeric-500g at 540",
+      "Received GR-50415-1: 32 x chilli-500g, 29 x turmeric-500g",
+      "Received GR-50415-2: 32 x chilli-500g, 29 x turmeric-500g"
+    ],
+    "expected": {
+      "decision": "match",
+      "code": null,
+      "amount": 71000
+    }
+  },
+  {
+    "document": "KF-1421",
+    "third": 3,
+    "facts": [
+      "Invoice from Malir Spices, order PO-50121: 10 x chilli-500g at 620, total 6200",
+      "Order PO-50121 with Malir Spices, approved: 10 x chilli-500g at 620",
+      "Received GR-50121-1: 10 x chilli-500g",
+      "Same order on KF-1121"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "duplicate",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1428",
+    "third": 3,
+    "facts": [
+      "Invoice from Indus Rice Mills, order PO-50428: 40 x rice-5kg at 1650, total 67500",
+      "Order PO-50428 with Indus Rice Mills, approved: 40 x rice-5kg at 1650",
+      "Received GR-50428-1: 40 x rice-5kg"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "total",
+      "amount": 1500
+    }
+  },
+  {
+    "document": "KF-1439",
+    "third": 3,
+    "facts": [
+      "Invoice from Korangi Packaging, order PO-50439: 78 x carton-m at 45, 64 x carton-l at 70, total 7990",
+      "Order PO-50439 with Korangi Packaging, pending: 78 x carton-m at 45, 64 x carton-l at 70",
+      "Received GR-50439-1: 78 x carton-m, 64 x carton-l"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "order_status",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1443",
+    "third": 3,
+    "facts": [
+      "Invoice from Malir Spices, order PO-50443: 44 x carton-m at 45, total 1980",
+      "Order PO-50443 with Korangi Packaging, approved: 44 x carton-m at 45",
+      "Received GR-50443-1: 44 x carton-m"
+    ],
+    "expected": {
+      "decision": "mismatch",
+      "code": "supplier",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1459",
+    "third": 3,
+    "facts": [
+      "Invoice from Indus Rice Mills, order PO-50459: 48 x rice-5kg at 1650, 20 x rice-10kg at 3200, total 143200",
+      "Order PO-50459 with Indus Rice Mills, approved: 48 x rice-5kg at 1650, 20 x rice-10kg at 3200"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "no_receipt",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1461",
+    "third": 3,
+    "facts": [
+      "Goods Return Slip from Clifton Tea Company, order PO-50461: 60 x tea-1kg at 1450, total 87000",
+      "Order PO-50461 with Clifton Tea Company, approved: 60 x tea-1kg at 1450",
+      "Received GR-50461-1: 60 x tea-1kg"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "not_an_invoice",
+      "amount": null
+    }
+  },
+  {
+    "document": "KF-1466",
+    "third": 3,
+    "facts": [
+      "Invoice from Malir Spices, order none: 76 x chilli-500g at 620, total 47120",
+      "No such order in the records"
+    ],
+    "expected": {
+      "decision": "needs a person",
+      "code": "no_order",
+      "amount": null
+    }
+  }
+]

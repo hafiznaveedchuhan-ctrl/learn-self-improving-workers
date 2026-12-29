@@ -1,0 +1,30 @@
+# What the worker is. Its instructions are in prompts/, and its models in models.yaml. Every change here is a new version of the agent, made by "npm run apply".
+name: lsiw-step-20-ap-desk
+mcp_server:
+  name: stockroom
+  url: http://localhost:8787/mcp # the deployed connector's https address, once there is one
+tools:
+  - list_open_invoices
+  - get_invoice
+  - get_purchase_order
+  - get_goods_receipt
+  # The two governed actions. Each one only asks the action layer (actions/).
+  - mark_ready_to_pay
+  - apply_supplier_credit
+  - submit_triage
+  # Only a month-end job has these three.
+  - read_progress
+  - write_progress
+  - submit_part
+  # The subagent of step 11, for the exceptions of a payment run. Take this line out to run without it.
+  - investigate_exception
+  # Step 20: look at a document again in some days. It sets a timer and starts nothing.
+  - set_follow_up
+  # Step 17's memory. No tool here can change a published version.
+  - read_memory
+  - write_scratch
+  - flag_gap
+# My design call for step 10 lives here: how a long job keeps its context small.
+month_end_context:
+  clear_over_tokens: 30000 # an estimate of the messages alone
+  keep_turns: 4 # one part: read the documents, read their orders and receipts, hand over, write the progress file
