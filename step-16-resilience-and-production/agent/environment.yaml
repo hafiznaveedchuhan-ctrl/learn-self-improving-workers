@@ -1,0 +1,5 @@
+# Where a session may reach. Exactly one host: the connector. Every host added here is a whole open door.
+name: lsiw-step-16-sandbox
+network:
+  allowed_hosts:
+    - localhost:8787 # the deployed connector's host, once there is one

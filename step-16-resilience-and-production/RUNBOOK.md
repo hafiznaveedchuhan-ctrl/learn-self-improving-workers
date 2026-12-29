@@ -1,0 +1,105 @@
+# Runbook: what to do when something breaks
+
+> **Draft by Claude, not yet confirmed by me.** What the worker does on each fault is Claude's working default, not yet decided by me. The numbers are in `shared/src/on-fault.ts`, and nowhere else.
+
+For the person on duty at Stockroom. Read the first section, then find what you see in the table.
+
+## First, always
+
+1. **Don't pay, approve or book anything by hand.** What was approved is in the outbox and goes out by itself. A payment made by hand is the one way to pay twice.
+2. **Don't change or delete rows.** Every recovery reads them first.
+3. **Look which company it is.** A fault pauses one company. If all are paused, the cause is something that they share: the model's service, Postgres, the connector or the action layer.
+4. **Waiting is safe.** Invoices, events and approvals stay where they are during a pause. Say so to the customer.
+
+## Find it
+
+| You see | Where | It is probably |
+| --- | --- | --- |
+| "The worker is paused for ..." | My runs, for everybody at the company | Any fault below. The last payment run says more |
+| A payment run that ended as `cut_short` | My runs | [The model's service](#api_overload-and-rate_limited), or the agent's session broke off |
+| A payment run that ended as `failed` | My runs | [Postgres](#db_slow), [the connector](#connector_timeout) or [a step that died](#step_crash) |
+| `model.failed` with 529 or 429 | The session's trace | [The model's service](#api_overload-and-rate_limited) |
+| "done, on its way to accounting" for more than some minutes | The case page | [The dispatcher or accounting](#dispatcher_crash) |
+| `{"clock": ..., "tenant": ..., "error": ...}` | The logs of `portal/` or `actions/` | The clock's work for that one company failed. It comes back by itself |
+
+## What the system does by itself
+
+A payment run that a fault cut short pauses its company. New events wait. A new run starts after 15, 60 and 240 minutes, reads every open document again and asks for each payment again, which is the same request and never a second one. The first run that finishes ends the pause. After three new runs that failed too, a manager of the company must press **Let the worker try again** on My runs. Any person there may also start a payment run by hand during the pause.
+
+## Each fault
+
+### `api_overload` and `rate_limited`
+
+| | |
+| --- | --- |
+| **In the trace** | `model.failed` up to five times with HTTP 529 (overloaded) or 429 (too many requests), then `session.ended` with `service_failed` |
+| **In the portal** | The payment run is `cut_short`. The full matches were asked for and are on Approvals. The rest has no verdict yet. The company is paused |
+| **By itself** | Each call is tried 5 times, after 1, 2, 4 and 8 seconds, or after the wait that the service names. A wait of more than 90 seconds ends the session at once |
+| **You** | Look at the status page of the model's service. For 429 look at the limits of our account: a daily limit ends at its reset, and no new run helps before that. After the service is back, wait for the next run, or ask a manager to start one |
+
+### `db_slow`
+
+| | |
+| --- | --- |
+| **In the trace** | Often nothing: the agent's host does not use Postgres itself. The Workflow's step shows several tries with "Query read timeout" |
+| **In the portal** | Pages may answer with an error. Later the payment run is `failed`, or simply finishes late |
+| **By itself** | A connection is given up after 8 seconds and a query after 15, and its transaction leaves nothing behind. The step is tried 6 times in about 5 minutes. While even the failure can't be written down, the run stays open, and the clock ends it later |
+| **You** | Look at the database's own dashboard: long queries, connections, storage. Don't restart the Workflow. If a deployment came just before, roll it back |
+
+### `connector_timeout`
+
+| | |
+| --- | --- |
+| **In the trace** | A tool that answers late or with an error, then `session.ended` with `service_failed`. When code was matching, there is no session at all |
+| **In the portal** | The payment run is `failed` without lines, or `cut_short` |
+| **By itself** | A read is tried 3 times, with 15 seconds for each. Reading changes nothing, so it is safe. Then the Workflow's step is tried again |
+| **You** | Open the connector's address and its logs. A "sign-in has ended" is **not** this fault: then the company's stored sign-in must be renewed, and no new run starts by itself |
+
+### `step_crash`
+
+| | |
+| --- | --- |
+| **In the trace** | The session, if there was one, is complete. The Workflow's step shows more than one try |
+| **In the portal** | Nothing when a later try worked. Otherwise the run is `failed` and the company is paused |
+| **By itself** | The step runs again and reads first what is already there. The same session is found by its id, the same line and the same request are not written twice |
+| **You** | Read the error of the step in the Workflow's own page. The same step that dies in every new run is a bug: roll the last deployment back, then let a manager try again |
+
+### `dispatcher_crash`
+
+| | |
+| --- | --- |
+| **In the trace** | Nothing. The agent's work was over long before |
+| **In the portal** | The case page says that the payment was carried out, and accounting has not confirmed it yet. The company is **not** paused |
+| **By itself** | After 60 seconds the clock sends the row again with the same key. Accounting knows the key and answers with the first confirmation. A send that accounting refuses waits 2, 4, 8 minutes and so on, up to an hour, and is never dropped |
+| **You** | Look at `attempts` and `last_error` of the company's rows in `actions.outbox` that have no `confirmed_at`. If accounting is down, wait. Never enter the payment there by hand. If accounting really booked twice, its side does not hold the key: stop the action layer and call them |
+
+## When to wake somebody
+
+- A document that accounting booked twice, or a payment without an approval in its case: stop `actions/` first, then look.
+- One company's data at another: stop everything.
+- All companies paused for more than an hour.
+- A pause that waits for a manager's decision for more than a working day.
+
+## Practise it: the fault drill
+
+It runs on this computer and needs no key. Before each round it **swaps the local database for a fresh one**, so its runs and actions are gone. Four windows, in this order, each in Git Bash:
+
+```text
+connector/   npm run dev:local -- --month-end 100      wait for "Ready". Without the number it has all 600 documents
+actions/     FAULTS=http://localhost:8793 npm run dev
+agent/       FAULTS=http://localhost:8793 npm run dev:fake
+             npm run apply -- --draft                   in another window, the first time and after a change of its files
+portal/      FAULTS=http://localhost:8793 npm run dev
+```
+
+Then in `actions/`, in a window of its own:
+
+```text
+npm run fault-drill                                     all six faults at Karachi Foods, while Lahore Traders works
+npm run fault-drill -- --only step_crash
+npm run faults -- step_crash karachi-foods 3            one fault by hand, to look at it in the portal
+```
+
+A part that finds no faults server asks again after 10 seconds, so wait that long before you try a fault by hand.
+
+The report is `drill-report.md` in the step's folder. With `FAULTS` set, the long waits are short (2 seconds in place of 15 minutes), and the number of tries is the same. A production build refuses the setting. With 100 documents a round takes two to three minutes, and the whole drill about 16.
