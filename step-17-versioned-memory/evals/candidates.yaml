@@ -1,0 +1,11 @@
+# What "npm run eval:models" measures beside models.yaml: one part changes at a time, and the other stays as it is.
+# Claude's working default, not yet decided by me. The host holds one key, so a candidate has the provider of the other part.
+triage:
+  # The current model at a second effort level
+  - { provider: groq, id: qwen/qwen3.8-27b, effort: low }
+  - { provider: groq, id: openai/gpt-oss-120b, effort: low }
+  - { provider: groq, id: openai/gpt-oss-20b, effort: low }
+investigator:
+  - { provider: groq, id: openai/gpt-oss-120b, effort: low }
+  - { provider: groq, id: openai/gpt-oss-20b, effort: low }
+# The judge is not here: the golden set can't measure it. "npm run calibrate" compares it with my own grades.

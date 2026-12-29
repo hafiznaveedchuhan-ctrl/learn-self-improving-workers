@@ -1,0 +1,139 @@
+import { env } from "cloudflare:workers";
+import { z } from "zod";
+import { Match, type DocumentResult } from "../../shared/src/triage-result.ts";
+import { fileCase } from "../../shared/src/extracted.ts";
+import type { Who } from "./auth.ts";
+import type { Actor } from "./db.ts";
+import type { FileRow } from "./files.ts";
+import { HostError } from "./host.ts";
+
+// The portal's calls to the action layer, and the only file with its address and key. This key may bring a manager's
+// answer, so the worker never gets it. Policy, approvals and the write itself are on the other side.
+
+/** Actions in one call. Each is a few transactions over there. */
+const AT_ONCE = 50;
+
+async function call<S extends z.ZodType>(path: string, body: unknown, schema: S): Promise<z.infer<S>> {
+  const response = await fetch(`${env.ACTIONS_URL}/v1/${path}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.PORTAL_ACTIONS_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+    redirect: "manual",
+    signal: AbortSignal.timeout(60_000),
+  }).catch(() => undefined);
+  if (!response) throw new HostError(503, "The action layer did not answer.");
+  const reply: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) throw new HostError(response.status, `The action layer answered HTTP ${response.status}.`);
+  const parsed = schema.safeParse(reply);
+  if (!parsed.success) throw new HostError(502, "The action layer's answer has another form.");
+  return parsed.data;
+}
+const parts = <T>(all: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(all.length / size) }, (_, i) => all.slice(i * size, (i + 1) * size));
+
+export const STATUSES = ["waiting", "rejected", "refused", "done", "confirmed"] as const;
+const Status = z.enum(STATUSES);
+export type Status = z.infer<typeof Status>;
+export interface Asked {
+  document: string;
+  status: Status;
+  why: string;
+}
+const Requested = z.object({ actions: z.array(z.object({ document: z.string(), status: Status, why: z.string() })) });
+
+/** Asks to mark these invoices as ready to pay. Asking again is the same action. The amount is read over there. */
+export async function askToPay(actor: Actor, run: string, matches: { document: string }[]): Promise<Asked[]> {
+  const said: Asked[] = [];
+  for (const some of parts(matches, AT_ONCE)) {
+    const { actions } = await call("requests", { org_id: actor.orgId, user_id: actor.userId, run, actions: some.map((m) => ({ kind: "mark_ready_to_pay", invoice_id: m.document })) }, Requested);
+    if (actions.length !== some.length) throw new HostError(502, "The action layer did not answer every request.");
+    said.push(...actions);
+  }
+  return said;
+}
+
+const Money = z.object({ id: z.string(), form: z.string(), total: z.number() });
+const Waiting = z.object({
+  id: z.uuid(),
+  kind: z.enum(["mark_ready_to_pay", "apply_supplier_credit"]),
+  document: z.string(),
+  for_invoice: z.string().nullable(),
+  order_id: z.string(),
+  supplier: z.string(),
+  paisa: z.number(),
+  evidence: z.object({
+    triage: Match.optional(),
+    credit: z.object({ form: z.string(), total: z.number() }).optional(),
+    invoice: z.object({ id: z.string(), total: z.number() }).optional(),
+    open_credits: z.array(Money),
+  }),
+  requested_by: z.string(),
+  needs: z.number(),
+  why: z.string(),
+  created_at: z.string(),
+  approved_by: z.array(z.string()),
+});
+export type Waiting = z.infer<typeof Waiting>;
+const managerOnly = (who: Who) => {
+  if (who.role !== "manager") throw new Error("Only a manager answers.");
+};
+/** Every action of the manager's own company that waits for an answer, the oldest first. */
+export async function waitingActions(who: Who): Promise<Waiting[]> {
+  managerOnly(who);
+  return (await call("waiting", { org_id: who.orgId }, z.object({ actions: z.array(Waiting) }))).actions;
+}
+
+const Answered = z.object({ actions: z.array(z.object({ document: z.string(), status: z.enum([...STATUSES, "gone"]), why: z.string() })) });
+export type Answered = z.infer<typeof Answered>["actions"][number];
+/** The signed-in manager's own answer. The action layer asks the member table again before it writes. */
+export async function answerActions(who: Who, ids: string[], answer: "approve" | "reject", because: string): Promise<Answered[]> {
+  managerOnly(who);
+  const said: Answered[] = [];
+  for (const some of parts(ids, AT_ONCE)) said.push(...(await call("answers", { org_id: who.orgId, user_id: who.userId, actions: some, answer, because }, Answered)).actions);
+  return said;
+}
+
+const State = z.object({ document: z.string(), kind: z.string(), status: Status, why: z.string(), needs: z.number() });
+export type State = z.infer<typeof State>;
+/** Where the newest action of each document stands now. */
+export async function statesOf(who: Who, documents: string[]): Promise<State[]> {
+  const states: State[] = [];
+  for (const some of parts(documents, 1000)) states.push(...(await call("states", { org_id: who.orgId, documents: some }, z.object({ states: z.array(State) }))).states);
+  return states;
+}
+
+export interface NewEvent {
+  document: string;
+  step: "received" | "matched" | "held";
+  run: string;
+  detail: Record<string, unknown>;
+  /** The same key is written once, so a step may report again after a failure. */
+  key: string;
+}
+export async function reportEvents(actor: Actor, events: NewEvent[]): Promise<void> {
+  for (const some of parts(events, 1000)) await call("events", { org_id: actor.orgId, user_id: actor.userId, events: some }, z.object({ ok: z.literal(true) }));
+}
+/** A document that somebody has decided: a match, or one that is held for a person. */
+export function decided(run: string, result: DocumentResult, by: "code" | "agent"): NewEvent {
+  const { document, billed, decision } = result;
+  const step = decision === "match" ? "matched" : "held";
+  return { document, step, run, detail: { by, billed, ...(result.decision !== "match" && { decision, code: result.code }), message: result.message }, key: `${step}:${run}:${document}` };
+}
+export const received = (document: string, run: string, trigger: string): NewEvent => ({ document, step: "received", run, detail: { trigger }, key: `received:${document}` });
+
+const Open = z.object({ name: z.string(), label: z.string(), kind: z.enum(["code", "name", "date", "currency", "money", "count"]), why: z.string(), text: z.string().nullable(), page: z.number().nullable() });
+const Recorded = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("recorded"), document: z.string() }),
+  z.object({ status: z.literal("unsure"), open: z.array(Open) }),
+  z.object({ status: z.literal("second_copy"), document: z.string(), same: z.boolean() }),
+  z.object({ status: z.literal("impossible"), why: z.string() }),
+]);
+/** Asks for the record of a file that was read. While one field is unsure, no record is written. Asking again gives the same answer. */
+export const recordFile = (actor: Actor, run: string, { sha256, name, source, reading, answers }: Pick<FileRow, "sha256" | "name" | "source" | "reading" | "answers">): Promise<z.infer<typeof Recorded>> =>
+  call("documents", { org_id: actor.orgId, user_id: actor.userId, run, file: { case: fileCase(sha256), name, source }, reading, answers }, Recorded);
+/** For the clerk's form: the names in the company's own records. */
+export const suppliersOf = async (who: Who): Promise<string[]> => (await call("suppliers", { org_id: who.orgId }, z.object({ suppliers: z.array(z.string()) }))).suppliers;
+
+const CaseEvent = z.object({ seq: z.number(), step: z.string(), actor: z.string(), run: z.string(), detail: z.record(z.string(), z.unknown()), at: z.string() });
+export type CaseEvent = z.infer<typeof CaseEvent>;
+/** One document's whole history. Empty also for another company's document: nobody can tell the two apart. */
+export const caseOf = async (who: Who, document: string): Promise<CaseEvent[]> => (await call("case", { org_id: who.orgId, document }, z.object({ events: z.array(CaseEvent) }))).events;
