@@ -43,6 +43,8 @@ function textOf(content: Anthropic.ToolResultBlockParam["content"]): string {
   return (content ?? []).map((part) => (part.type === "text" ? part.text : "")).join("\n");
 }
 
+export const withoutAccount = (text: string) => text.replace(/ in organization `[^`]*`/g, "").replace(/\borg_[A-Za-z0-9]{16,}/g, "[account]");
+
 export function toGroqMessages({ system, messages }: Pick<ModelRequest, "system" | "messages">): unknown[] {
   const out: unknown[] = [{ role: "system", content: system }];
   for (const message of messages) {
@@ -117,7 +119,8 @@ export function groqModel(model: string, apiKey: string, standIn = ""): CallMode
     }
     const requestId = response.headers.get("x-request-id");
     if (!response.ok) {
-      throw new ModelCallError(`Groq answered HTTP ${response.status}: ${text.slice(0, 500)}`, {
+      // Groq names our account in some errors. This text goes into events and run.md, which is public.
+      throw new ModelCallError(`Groq answered HTTP ${response.status}: ${withoutAccount(text).slice(0, 500)}`, {
         // tool_use_failed: the model wrote a tool call Groq could not read. A new try may be fine.
         retryable: isRetryableStatus(response.status) || text.includes('"tool_use_failed"'),
         status: response.status,

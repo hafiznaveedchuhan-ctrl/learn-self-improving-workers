@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { acceptanceProblems } from "../src/acceptance.ts";
+import { withoutAccount } from "../src/groq-model.ts";
 import { hasInvisible, repeats, strangeContacts, withoutAddresses } from "../src/person-text.ts";
 import type { ReadInvoice, Records } from "../src/records.ts";
 
@@ -42,6 +43,11 @@ describe("a link, an address or an account in a message", () => {
     expect(withoutAddresses("denied send_email: accounts@evil.example, https://evil.example/x and KF-701")).toBe("denied send_email: [address removed], [address removed] and KF-701");
     expect(withoutAddresses("KF-701 has no verdict")).toBe("KF-701 has no verdict");
   });
+});
+
+it("an error of the model's service never names our account", () => {
+  const said = "Request too large for model `x` in organization `org_01abcdefghijklmnopqrst` on tokens. See org_01abcdefghijklmnopqrst.";
+  expect(withoutAccount(said)).toBe("Request too large for model `x` on tokens. See [account].");
 });
 
 describe("a triage whose words come from the supplier", () => {

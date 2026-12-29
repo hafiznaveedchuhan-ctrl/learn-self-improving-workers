@@ -3,6 +3,7 @@
 name: step-09 eval
 on:
   push:
+    branches: ["**"] # a tag starts nothing
     paths: ["step-09-prompts-and-structured-output/**", ".github/workflows/step-09-eval.yml"]
   workflow_dispatch:
 permissions:
@@ -46,7 +47,10 @@ jobs:
       - run: npm run typecheck && npm run typecheck --prefix ../shared
       - run: npm test && npm test --prefix ../shared
 
+  # By hand only (Actions, "Run workflow"), until there is a key that allows a whole eval: the free one allows 100 requests a day.
+  # Take the "if" out then, so that a push below target is stopped again.
   eval:
+    if: github.event_name == 'workflow_dispatch'
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 120
