@@ -1,0 +1,9 @@
+# On this computer, "npm run dev:local" in connector/ and "npm run dev" here fill .dev.vars.
+# When deployed, each of these is a Worker secret.
+BETTER_AUTH_SECRET=
+CONNECT_STATE_KEY=
+CONNECTOR_CLIENT_ID=
+CONNECTOR_CLIENT_SECRET=
+OPERATOR_KEY=
+PORTAL_ACTIONS_KEY=
+WEBHOOK_SIGNING_SECRET=

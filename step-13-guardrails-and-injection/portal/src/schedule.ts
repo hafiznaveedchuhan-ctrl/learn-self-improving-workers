@@ -1,0 +1,54 @@
+import { allCompanies, type Company } from "./companies.ts";
+import { EVENT_MEMORY_DAYS, MONTH_END_UNTIL_DAY, MORNING_LASTS_HOURS } from "./config.ts";
+import { forActor, forClock, SERVICE } from "./db.ts";
+import { lookAfter } from "./payment-run.ts";
+import { openPayments } from "./payments.ts";
+import { queueCheck, queueEvent, rememberEvent } from "./queue.ts";
+
+/** The date and the minutes since midnight that a clock on this company's wall shows. */
+export function wallClock(at: Date, timeZone: string): { date: string; minutes: number } {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at).map((p) => [p.type, p.value]),
+  );
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+
+/** The day whose morning has come and is not over yet, by the company's own clock. */
+export function morningOf(at: Date, company: Pick<Company, "time_zone" | "morning">): string | undefined {
+  const { date, minutes } = wallClock(at, company.time_zone);
+  const [hour = 0, minute = 0] = company.morning.split(":").map(Number);
+  const late = minutes - (hour * 60 + minute);
+  return late >= 0 && late < MORNING_LASTS_HOURS * 60 ? date : undefined;
+}
+
+/** The month-end job that is due now, by the company's own clock. */
+export function monthEndOf(at: Date, timeZone: string): string {
+  const [year = 0, month = 0, day = 0] = wallClock(at, timeZone).date.split("-").map(Number);
+  // Months count from 0 here, so the month before January is December of the last year.
+  const due = new Date(Date.UTC(year, month - 1 - (day <= MONTH_END_UNTIL_DAY ? 1 : 0), 1));
+  return `month-end-${due.toISOString().slice(0, 7)}`;
+}
+
+const problem = (what: string, orgId: string, error: unknown) => console.error(JSON.stringify({ clock: what, tenant: orgId, error: error instanceof Error ? error.name : "unknown" }));
+
+/** Every 15 minutes. One company's trouble never stops the next one's morning. */
+export async function onClock(at: Date): Promise<void> {
+  for (const company of await allCompanies()) {
+    try {
+      const actor = { orgId: company.org_id, userId: company.morning_user ?? SERVICE };
+      const day = morningOf(at, company);
+      // The day is in the key, so the morning's later clocks find it remembered.
+      const event = { key: `morning:${day}`, trigger: `schedule, ${company.morning.slice(0, 5)} ${company.time_zone}`, requestId: crypto.randomUUID() };
+      if (day && (await rememberEvent(actor, event))) await queueEvent(actor, event.key, event.requestId);
+      await forActor(actor, (q) => q("DELETE FROM inbox_events WHERE org_id=$1 AND received_at<now()-make_interval(days=>$2)", [company.org_id, EVENT_MEMORY_DAYS]));
+    } catch (error) {
+      problem("morning", company.org_id, error);
+    }
+  }
+  // What was left lying: an event that never reached the queue, and a run that nobody looks at any more.
+  const events = await forClock((q) => q<{ org_id: string; run_as: string; event_key: string; request_id: string }>("SELECT org_id,run_as,event_key,request_id FROM inbox_events WHERE queued_at IS NULL AND received_at<now()-interval '1 minute'"));
+  for (const e of events) await queueEvent({ orgId: e.org_id, userId: e.run_as }, e.event_key, e.request_id).catch((error: unknown) => problem("event", e.org_id, error));
+  const runs = await forClock((q) => q<{ id: string; org_id: string; user_id: string; event_key: string | null; request_id: string | null }>("SELECT id,org_id,user_id,event_key,request_id FROM runs WHERE status IN ('starting','running') AND started_at<now()-interval '15 minutes'"));
+  for (const r of runs) await queueCheck({ orgId: r.org_id, userId: r.user_id }, { id: r.id, requestId: r.request_id ?? crypto.randomUUID(), caseId: r.event_key ?? r.id }).catch((error: unknown) => problem("run", r.org_id, error));
+  for (const { org_id, ...run } of await openPayments()) await lookAfter({ orgId: org_id, userId: run.user_id }, run).catch((error: unknown) => problem("payment run", org_id, error));
+}
