@@ -1,0 +1,139 @@
+import type { DocumentResult } from "../../shared/src/triage-result.ts";
+import type { Asked, Status } from "./actions.ts";
+import type { Who } from "./auth.ts";
+import { withBudget } from "./budget.ts";
+import { MOST_EXCEPTIONS, SESSION_DOLLARS } from "./config.ts";
+import { forActor, forClock, type Actor, type Query } from "./db.ts";
+import type { Credit, SortedDocuments } from "./host.ts";
+import { onRunEnd } from "./pauses.ts";
+import type { Run } from "./runs.ts";
+
+// What a payment run keeps in Postgres: one row for the run and one line for each open document.
+// The managers' answers are not here. The action layer has them.
+// Every write here can be repeated: a step that failed after it wrote changes nothing the second time.
+
+export type StopReason = "finished" | "budget_reached" | "access_ended" | "sign_in_ended" | "not_started" | "not_answered" | "failed"
+  /** The matches were asked for, and a fault kept the agent from the rest. */
+  | "cut_short";
+/** A fault ended these. The company pauses, and a new run starts by itself. */
+const FAULTS: readonly StopReason[] = ["failed", "not_started", "cut_short"];
+export interface PaymentRow extends Record<string, unknown> {
+  id: string;
+  user_id: string;
+  event_key: string | null;
+  trigger: string;
+  request_id: string;
+  status: "working" | "ended";
+  stop_reason: StopReason | null;
+  why: string;
+  agent_run: string | null;
+  started_at: Date;
+}
+export interface PaymentLine extends Record<string, unknown> {
+  document: string;
+  settled_by: "code" | "agent" | null;
+  rule: string | null;
+  result: DocumentResult | null;
+  why: string;
+  supplier: string | null;
+  credits: Credit[];
+  /** What the action layer said when this run asked for the match. Null when nobody has asked. */
+  asked: Status | null;
+}
+const COLUMNS = "id,user_id,event_key,trigger,request_id,status,stop_reason,why,agent_run,started_at";
+const LINES = "document,settled_by,rule,result,why,supplier,credits,asked";
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** The row of a new payment run, or of the one that this event or this person's click has started already.
+ * A payment run may need one session of the agent. When the company's month has no room for one, the new row has ended already and says why. */
+export async function addPayment(actor: Actor, { trigger, requestId, eventKey = null }: { trigger: string; requestId: string; eventKey?: string | null }): Promise<PaymentRow> {
+  return withBudget(actor, SESSION_DOLLARS, async (q, refused) => {
+    const find = async () => (eventKey
+      ? await q<PaymentRow>(`SELECT ${COLUMNS} FROM payment_runs WHERE org_id=$1 AND event_key=$2 AND user_id=$3`, [actor.orgId, eventKey, actor.userId])
+      : await q<PaymentRow>(`SELECT ${COLUMNS} FROM payment_runs WHERE org_id=$1 AND user_id=$2 AND event_key IS NULL AND status='working'`, [actor.orgId, actor.userId]))[0];
+    const [added] = (refused && (await find())) ? [] : await q<PaymentRow>(`INSERT INTO payment_runs(id,event_key,trigger,request_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`, [crypto.randomUUID(), eventKey, trigger, requestId]);
+    if (added && refused) await endIn(q, actor, added.id, "budget_reached", refused);
+    if (added) return refused ? (await q<PaymentRow>(`SELECT ${COLUMNS} FROM payment_runs WHERE id=$1`, [added.id]))[0]! : added;
+    const old = await find();
+    if (!old) throw new Error("The payment run has just ended. Start again.");
+    return old;
+  });
+}
+
+/** One run of this company. For everybody else's it is undefined, as if it did not exist. */
+export const readPayment = async (actor: Actor, id: string): Promise<PaymentRow | undefined> =>
+  UUID.test(id) ? (await forActor(actor, (q) => q<PaymentRow>(`SELECT ${COLUMNS} FROM payment_runs WHERE id=$1 AND org_id=$2`, [id, actor.orgId])))[0] : undefined;
+export const listPayments = (who: Who) => forActor(who, (q) => q<PaymentRow>(`SELECT ${COLUMNS} FROM payment_runs WHERE org_id=$1 ORDER BY started_at DESC LIMIT 20`, [who.orgId]));
+/** For the clock: runs of every company that have been at work for a while. */
+export const openPayments = (seconds: number) => forClock((q) => q<PaymentRow & { org_id: string }>(`SELECT org_id,${COLUMNS} FROM payment_runs WHERE status='working' AND started_at<now()-make_interval(secs=>$1)`, [seconds]));
+/**
+ * What each of these payment runs was for. A new run after a fault is the same work as the run that the fault cut short,
+ * so what both of them saw is one thing. Without a company's fault before it, a run is a work of its own.
+ */
+export async function worksIn(q: Query, orgId: string, ids: string[]): Promise<Map<string, string>> {
+  const rows = await q<{ id: string; work: string }>(
+    `SELECT r.id,CASE WHEN r.event_key LIKE 'recovery:%' THEN coalesce((SELECT 'payment run '||f.id FROM payment_runs f
+       WHERE f.org_id=r.org_id AND f.started_at<r.started_at AND f.stop_reason=ANY($3) AND (f.event_key IS NULL OR f.event_key NOT LIKE 'recovery:%') ORDER BY f.started_at DESC LIMIT 1),split_part(r.event_key,':',2)) ELSE 'payment run '||r.id END AS work
+     FROM payment_runs r WHERE r.org_id=$1 AND r.id=ANY($2)`,
+    [orgId, ids, FAULTS],
+  );
+  return new Map(rows.map((r) => [r.id, r.work]));
+}
+const linesIn = (q: Query, orgId: string, id: string) => q<PaymentLine>(`SELECT ${LINES} FROM payment_lines WHERE payment_run=$1 AND org_id=$2 ORDER BY document`, [id, orgId]);
+export const linesOf = (actor: Actor, id: string) => forActor(actor, (q) => linesIn(q, actor.orgId, id));
+
+/** Writes every open document down, settled or not. Answers with the ones that the agent gets. */
+export async function saveSorted(actor: Actor, id: string, { matches, exceptions }: SortedDocuments): Promise<string[]> {
+  const lines = [
+    ...matches.map((m) => ({ document: m.document, settled_by: "code", rule: m.rule, result: m.result, why: "", supplier: m.supplier, credits: m.credits })),
+    ...exceptions.map((e) => ({ document: e.document, settled_by: null, rule: null, result: null, why: e.why, supplier: null, credits: [] })),
+  ];
+  return forActor(actor, async (q) => {
+    await q(
+      `INSERT INTO payment_lines(payment_run,document,settled_by,rule,result,why,supplier,credits)
+       SELECT $1,document,settled_by,rule,result,why,supplier,credits
+       FROM jsonb_to_recordset($2::jsonb) AS l(document text,settled_by text,rule text,result jsonb,why text,supplier text,credits jsonb)
+       ON CONFLICT DO NOTHING`,
+      [id, JSON.stringify(lines)],
+    );
+    const open = await q<{ document: string }>("SELECT document FROM payment_lines WHERE payment_run=$1 AND settled_by IS NULL ORDER BY document LIMIT $2", [id, MOST_EXCEPTIONS]);
+    return open.map((l) => l.document);
+  });
+}
+
+/** `why` says what stopped the agent before it began. The payment run goes on without it. */
+export const linkAgentRun = (actor: Actor, id: string, run: string, why = "") => forActor(actor, (q) => q("UPDATE payment_runs SET agent_run=$2,why=$3 WHERE id=$1 AND status='working'", [id, run, why]));
+
+/** The matches that the agent reports: the records have changed since code looked, so code must look again. */
+export const matchesIn = (run: Run) => (run.accepted && run.result ? run.result.documents.filter((d) => d.decision === "match").map((d) => d.document) : []);
+
+/** Writes the agent's verdicts on the lines that nobody has settled. A match counts only when code confirms it now. */
+export async function saveVerdicts(actor: Actor, id: string, run: Run, confirmed: SortedDocuments): Promise<void> {
+  if (!run.accepted || !run.result) return; // The lines stay open, and a person sees them.
+  const settle = (q: Query, document: string, by: "code" | "agent", result: DocumentResult, m?: SortedDocuments["matches"][number]) =>
+    q("UPDATE payment_lines SET settled_by=$3,result=$4,rule=$5,supplier=$6,credits=$7,why='' WHERE payment_run=$1 AND document=$2 AND settled_by IS NULL", [
+      id, document, by, JSON.stringify(result), m?.rule ?? null, m?.supplier ?? null, JSON.stringify(m?.credits ?? []),
+    ]);
+  const documents = run.result.documents.filter((d) => d.decision !== "match");
+  await forActor(actor, async (q) => {
+    for (const d of documents) await settle(q, d.document, "agent", d);
+    for (const m of confirmed.matches) await settle(q, m.document, "code", m.result, m);
+  });
+}
+
+/** Ends a run that has not ended yet, and says what that means for the company. True when this call ended it. An empty `why` keeps the row's own. */
+async function endIn(q: Query, actor: Actor, id: string, reason: StopReason, why = ""): Promise<boolean> {
+  const [run] = await q<PaymentRow>(`UPDATE payment_runs SET status='ended',stop_reason=$2,why=coalesce(nullif($3,''),why) WHERE id=$1 AND status='working' RETURNING ${COLUMNS}`, [id, reason, why]);
+  if (run) await onRunEnd(q, actor.orgId, run, reason === "finished" ? "done" : FAULTS.includes(reason) ? "fault" : "other", run.why);
+  return run !== undefined;
+}
+
+/** Keeps what the action layer said to each match, and ends the run. `cut` says which fault kept the agent from its part. */
+export async function saveAsked(actor: Actor, id: string, said: Asked[], cut = ""): Promise<void> {
+  await forActor(actor, async (q) => {
+    await q("UPDATE payment_lines l SET asked=s.status,why=s.why FROM jsonb_to_recordset($2::jsonb) AS s(document text,status text,why text) WHERE l.payment_run=$1 AND l.document=s.document AND l.asked IS NULL", [id, JSON.stringify(said)]);
+    await endIn(q, actor, id, cut ? "cut_short" : "finished", cut);
+  });
+}
+
+export const endPayment = (actor: Actor, id: string, reason: StopReason, why = "") => forActor(actor, (q) => endIn(q, actor, id, reason, why));

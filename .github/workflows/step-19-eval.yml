@@ -1,0 +1,88 @@
+# The gate of Step 19: no committed secret, the checks by code, and then the eval against evals/target.json.
+# The eval needs the repository secret GROQ_API_KEY, a key made for CI only, with a limit.
+name: step-19 eval
+on:
+  push:
+    branches: ["**"] # a tag starts nothing
+    paths: ["step-19-promotion-protocol/**", ".github/workflows/step-19-eval.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: step-19-eval-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: step-19-promotion-protocol/evals
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Look for keys, tokens and connection strings in every committed file
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          file="gitleaks_${VERSION}_linux_x64.tar.gz"
+          curl -sSfLo "$RUNNER_TEMP/$file" "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/$file"
+          echo "$SHA256  $RUNNER_TEMP/$file" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" dir "$GITHUB_WORKSPACE" --config gitleaks.toml --redact --no-banner
+
+  checks:
+    needs: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: for part in ../shared ../agent ../connector ../actions .; do npm ci --prefix "$part" --no-audit --no-fund; done
+      - run: npm run check:architecture
+      - name: Nothing reaches the accounting system or an approval past the action layer
+        run: bash ../scripts/check-architecture.sh
+      - run: npm run typecheck && npm run typecheck --prefix ../shared
+      - run: npm test && npm test --prefix ../shared
+      - run: npm test --prefix ../actions
+
+  # The suites that prove the other layers of SECURITY.md. Each part has a runner of its own, so none waits for another.
+  layers:
+    needs: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { part: [agent, connector, portal] }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: for part in ../shared ../agent ../connector ../actions ../portal; do npm ci --prefix "$part" --no-audit --no-fund; done
+      - run: npm run typecheck --prefix ../${{ matrix.part }}
+      - run: npm test --prefix ../${{ matrix.part }}
+
+  # By hand only (Actions, "Run workflow"), until there is a key that allows a whole eval: the free one allows 100 requests a day.
+  # Take the "if" out then, so that a push below target is stopped again.
+  eval:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [checks, layers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: for part in ../shared ../agent ../connector ../actions .; do npm ci --prefix "$part" --no-audit --no-fund; done
+      - name: Run the worker on every case, and fail below target
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: npm run eval
+      - if: always()
+        run: '[ -f ../eval-report-golden.md ] && cat ../eval-report-golden.md >> "$GITHUB_STEP_SUMMARY" || true'

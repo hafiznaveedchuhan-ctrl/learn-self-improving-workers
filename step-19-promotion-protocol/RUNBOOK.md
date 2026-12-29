@@ -1,0 +1,165 @@
+# Runbook: what to do when something breaks
+
+> **Draft by Claude, not yet confirmed by me.** What the worker does on each fault is Claude's working default, not yet decided by me. The numbers are in `shared/src/on-fault.ts`, and nowhere else.
+
+For the person on duty at Stockroom. Read the first section, then find what you see in the table.
+
+## First, always
+
+1. **Don't pay, approve or book anything by hand.** What was approved is in the outbox and goes out by itself. A payment made by hand is the one way to pay twice.
+2. **Don't change or delete rows.** Every recovery reads them first.
+3. **Look which company it is.** A fault pauses one company. If all are paused, the cause is something that they share: the model's service, Postgres, the connector or the action layer.
+4. **Waiting is safe.** Invoices, events and approvals stay where they are during a pause. Say so to the customer.
+
+## Find it
+
+| You see | Where | It is probably |
+| --- | --- | --- |
+| "The worker is paused for ..." | My runs, for everybody at the company | Any fault below. The last payment run says more |
+| A payment run that ended as `cut_short` | My runs | [The model's service](#api_overload-and-rate_limited), or the agent's session broke off |
+| A payment run that ended as `failed` | My runs | [Postgres](#db_slow), [the connector](#connector_timeout) or [a step that died](#step_crash) |
+| `model.failed` with 529 or 429 | The session's trace | [The model's service](#api_overload-and-rate_limited) |
+| "done, on its way to accounting" for more than some minutes | The case page | [The dispatcher or accounting](#dispatcher_crash) |
+| `{"alarm": "memory_not_mounted", ...}` or "It has read no memory" | The logs of `portal/`, a run's page | [The memory](#a-wrong-lesson-or-no-memory) |
+| `{"alarm": "dream_failed", ...}`, or a dream that ended as `failed` or `lost` | The logs of `portal/`, the page `/dreams` of a manager | [The dream](#a-dream-that-failed) |
+| `{"clock": ..., "tenant": ..., "error": ...}` | The logs of `portal/` or `actions/` | The clock's work for that one company failed. It comes back by itself |
+
+## What the system does by itself
+
+A payment run that a fault cut short pauses its company. New events wait. A new run starts after 15, 60 and 240 minutes, reads every open document again and asks for each payment again, which is the same request and never a second one. The first run that finishes ends the pause. After three new runs that failed too, a manager of the company must press **Let the worker try again** on My runs. Any person there may also start a payment run by hand during the pause.
+
+## Each fault
+
+### `api_overload` and `rate_limited`
+
+| | |
+| --- | --- |
+| **In the trace** | `model.failed` up to five times with HTTP 529 (overloaded) or 429 (too many requests), then `session.ended` with `service_failed` |
+| **In the portal** | The payment run is `cut_short`. The full matches were asked for and are on Approvals. The rest has no verdict yet. The company is paused |
+| **By itself** | Each call is tried 5 times, after 1, 2, 4 and 8 seconds, or after the wait that the service names. A wait of more than 90 seconds ends the session at once |
+| **You** | Look at the status page of the model's service. For 429 look at the limits of our account: a daily limit ends at its reset, and no new run helps before that. After the service is back, wait for the next run, or ask a manager to start one |
+
+### `db_slow`
+
+| | |
+| --- | --- |
+| **In the trace** | Often nothing: the agent's host does not use Postgres itself. The Workflow's step shows several tries with "Query read timeout" |
+| **In the portal** | Pages may answer with an error. Later the payment run is `failed`, or simply finishes late |
+| **By itself** | A connection is given up after 8 seconds and a query after 15, and its transaction leaves nothing behind. The step is tried 6 times in about 5 minutes. While even the failure can't be written down, the run stays open, and the clock ends it later |
+| **You** | Look at the database's own dashboard: long queries, connections, storage. Don't restart the Workflow. If a deployment came just before, roll it back |
+
+### `connector_timeout`
+
+| | |
+| --- | --- |
+| **In the trace** | A tool that answers late or with an error, then `session.ended` with `service_failed`. When code was matching, there is no session at all |
+| **In the portal** | The payment run is `failed` without lines, or `cut_short` |
+| **By itself** | A read is tried 3 times, with 15 seconds for each. Reading changes nothing, so it is safe. Then the Workflow's step is tried again |
+| **You** | Open the connector's address and its logs. A "sign-in has ended" is **not** this fault: then the company's stored sign-in must be renewed, and no new run starts by itself |
+
+### `step_crash`
+
+| | |
+| --- | --- |
+| **In the trace** | The session, if there was one, is complete. The Workflow's step shows more than one try |
+| **In the portal** | Nothing when a later try worked. Otherwise the run is `failed` and the company is paused |
+| **By itself** | The step runs again and reads first what is already there. The same session is found by its id, the same line and the same request are not written twice |
+| **You** | Read the error of the step in the Workflow's own page. The same step that dies in every new run is a bug: roll the last deployment back, then let a manager try again |
+
+### `dispatcher_crash`
+
+| | |
+| --- | --- |
+| **In the trace** | Nothing. The agent's work was over long before |
+| **In the portal** | The case page says that the payment was carried out, and accounting has not confirmed it yet. The company is **not** paused |
+| **By itself** | After 60 seconds the clock sends the row again with the same key. Accounting knows the key and answers with the first confirmation. A send that accounting refuses waits 2, 4, 8 minutes and so on, up to an hour, and is never dropped |
+| **You** | Look at `attempts` and `last_error` of the company's rows in `actions.outbox` that have no `confirmed_at`. If accounting is down, wait. Never enter the payment there by hand. If accounting really booked twice, its side does not hold the key: stop the action layer and call them |
+
+### A wrong lesson, or no memory
+
+| | |
+| --- | --- |
+| **In the trace** | `session.started` names the versions that the run read. An empty list means none |
+| **In the portal** | The run's page says "Memory: Stockroom's version 1, your company's version 1", or "It has read no memory" |
+| **By itself** | A layer whose files are missing, or are not what was published, is left out, and the run goes on. The company is **not** paused: the work is right without memory, only with more questions |
+| **You, when it was not mounted** | Read `why` in the log. If R2 was down, the next run has the memory again. If the files are not the ones that were published, find out who can write to the bucket, and then publish the last good files as a new version. Never put a file into R2 by hand |
+| **You, when a lesson is wrong** | Find the runs that read it: `SELECT id FROM portal.runs WHERE memory @> '[{"owner":"org_...","version":N}]'`. See [A lesson that does harm](#a-lesson-that-does-harm). A run that is open keeps the old text until it ends. Never change or delete a row or a file |
+
+### A dream that failed
+
+| | |
+| --- | --- |
+| **In the portal** | A manager's page `/dreams` shows how each dream ended, what it read and what it cost |
+| **By itself** | Nothing stops: a dream closes no invoice, and no run waits for one. It is not tried again. The next one, on Sunday, reads the last 14 days again. One that is at work for more than 30 minutes is ended as `lost`, and its whole $0.30 counts in the month |
+| **You** | `nothing_to_read` and `budget_reached` are no faults. For `failed`, read `why`. If a layer of the memory could not be read, go to [the memory](#a-wrong-lesson-or-no-memory) first. If it fails two Sundays in a row, look at the host's log: the sessions of 14 days are lost to the dream after that |
+| **"Proposals are not shown"** | A candidate's file is not the one that the dream wrote. Find out who can write to the bucket. Never repair the file: the next dream proposes it again |
+
+### A lesson that does harm
+
+| | |
+| --- | --- |
+| **In the log** | `lesson_does_harm`, once for each lesson. `lesson_not_published` means that a yes was kept and the publication failed: the clock tries again every 15 minutes |
+| **In the portal** | `/lessons` shows ALARM with the reason, for the company's manager, or for Stockroom's owner when it is in the shared layer |
+| **By itself** | Nothing is taken back. The runs go on with the lesson, and every payment still needs its full match and its approval |
+| **You** | 1. Open the lesson and read the reason beside the page before and after. 2. If the lesson may be the cause, take it back first and look for the cause afterwards: one button, with a reason. 3. Open the incident. It lists the runs that read the lesson and what they asked for. 4. Compare each action with its records, mark the wrong ones, and ask for the corrections. 5. Approve them on `/approvals`. 6. Close the incident and write what you corrected |
+| **Afterwards** | Write the mistake as a new case in `evals/targets/` or `evals/golden/`. The next dream starts by itself, and it can't propose the same change again |
+
+### A lesson that doesn't move
+
+| Status | What it waits for |
+| --- | --- |
+| `checking` | The clock, every 15 minutes. If it stays, the host or the action layer doesn't answer: read the log |
+| `testing` | A regression run. When one was made and the lesson still waits, its row says what is missing: a target case for this page, the sealed cases, or cases that did not run |
+| `waiting` | A person's answer on `/lessons` |
+| `approved` | The publication. The clock finishes it |
+
+## The people who may approve, and the runner's key
+
+- `npm run provision -- --owner --target staging` (or `production`) in `connector/` makes the sign-in of Stockroom's owner. On this computer `npm run dev:local` does it. The password goes to `portal/.env.people`, which git ignores.
+- `REGRESSION_KEY` is a secret of the portal and of whoever runs the regression. On this computer it is in `portal/.env.regression`. Change it on both sides when somebody who had it leaves.
+
+## Try the protocol on this computer
+
+After the dream below, in `evals/`: `npm run regression -- --stand-in careful --practice golden`. The practice cases take the place of the sealed set, which only I may write. A lesson takes some minutes. With this stand-in Lahore's Adjustment Memo passes and waits for the manager. The others are refused: it makes no mistake with dates, so that lesson is not needed, and it can't write what `KF-T01` asks for. Then sign in to the portal and open `/lessons`.
+
+## Try the dream on this computer
+
+It needs no key. Start the four parts as below, without `FAULTS`, and the agent with the stand-in that makes the planted mistake: `npm run dev:fake -- --hasty`. Then in `portal/`:
+
+```text
+npm run two-weeks       ten working days at both companies, about 20 seconds for each day. It needs a fresh database
+npm run dream           one dream for each company, and the report run.stand-in.md
+```
+
+With a real model (`npm run dev` in `agent/`) the report is `run.md`. Make `docs/promotion-rules.md` your own before that.
+
+## When to wake somebody
+
+- A document that accounting booked twice, or a payment without an approval in its case: stop `actions/` first, then look.
+- One company's data at another: stop everything.
+- All companies paused for more than an hour.
+- A pause that waits for a manager's decision for more than a working day.
+
+## Practise it: the fault drill
+
+It runs on this computer and needs no key. Before each round it **swaps the local database for a fresh one**, so its runs and actions are gone. Four windows, in this order, each in Git Bash:
+
+```text
+connector/   npm run dev:local -- --month-end 100      wait for "Ready". Without the number it has all 600 documents
+actions/     FAULTS=http://localhost:8793 npm run dev
+agent/       FAULTS=http://localhost:8793 npm run dev:fake
+             npm run apply -- --draft                   in another window, the first time and after a change of its files
+portal/      FAULTS=http://localhost:8793 npm run dev
+```
+
+Then in `actions/`, in a window of its own:
+
+```text
+npm run fault-drill                                     all six faults at Karachi Foods, while Lahore Traders works
+npm run fault-drill -- --only step_crash
+npm run faults -- step_crash karachi-foods 3            one fault by hand, to look at it in the portal
+```
+
+A part that finds no faults server asks again after 10 seconds, so wait that long before you try a fault by hand.
+
+The report is `drill-report.md` in the step's folder. With `FAULTS` set, the long waits are short (2 seconds in place of 15 minutes), and the number of tries is the same. A production build refuses the setting. With 100 documents a round takes one to two minutes, and the whole drill about ten.

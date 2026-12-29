@@ -1,0 +1,39 @@
+{
+  "name": "lsiw-step-19-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --env-file-if-exists=.env scripts/dev.ts",
+    "dev:fake": "node scripts/fake-model.ts",
+    "test": "vitest run",
+    "typecheck": "cf workers types && tsc",
+    "deploy": "cf deploy",
+    "apply": "node --env-file-if-exists=.env.host scripts/apply.ts",
+    "session": "node --env-file-if-exists=.env.host --env-file-if-exists=.env.connector scripts/start-session.ts",
+    "trace": "node scripts/show-trace.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "@modelcontextprotocol/client": "2.4.0",
+    "unpdf": "3.1.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.3",
+    "@cloudflare/vitest-plugin": "1.10.0",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/otlp-transformer": "0.303.0",
+    "@opentelemetry/sdk-trace": "3.2.0",
+    "@types/node": "26.6.12",
+    "cf": "1.1.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2",
+    "yaml": "2.9.1"
+  }
+}
