@@ -1,0 +1,210 @@
+import type { DocumentResult } from "../../shared/src/triage-result.ts";
+import type { Answered, CaseEvent, State, Status, Waiting } from "./actions.ts";
+import type { Who } from "./auth.ts";
+import { whyNoRun, type Budget } from "./budget.ts";
+import type { Company } from "./companies.ts";
+import type { HostEvent } from "./host.ts";
+import { SESSION_DOLLARS } from "./config.ts";
+import { html, page, type Html } from "./html.ts";
+import type { PaymentLine, PaymentRow } from "./payments.ts";
+import { isOpen, type OpenedRun, type Proposal, type Run } from "./runs.ts";
+
+const when = (date: Date) => `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+const money = (dollars: number) => `$${dollars.toFixed(4)}`;
+
+const inside = (who: Who, title: string, body: Html, options?: { status?: number; headers?: Record<string, string> }) =>
+  page(
+    title,
+    html`<header><strong>Stockroom</strong><a href="/runs">My runs</a>${who.role === "manager" && html`<a href="/approvals">Approvals</a>`}<span></span>${who.name}, ${who.company}<form method="post" action="/sign-out"><button>Sign out</button></form></header><h1>${title}</h1>${body}`,
+    options,
+  );
+
+export const signInPage = (problem?: string, status = 200) =>
+  page(
+    "Sign in",
+    html`<h1>Sign in to Stockroom</h1>${problem && html`<p class="note" role="alert">${problem}</p>`}
+<form method="post" action="/sign-in"><label>Email <input name="email" type="email" required autocomplete="username"></label><label>Password <input name="password" type="password" required autocomplete="current-password"></label><button>Sign in</button></form>`,
+    { status },
+  );
+
+export const noCompanyPage = () =>
+  page(
+    "Sign in again",
+    html`<h1>Sign in again</h1><p>This account has no company here now. If your access has ended, the work that ran as you has stopped too. Ask your manager if you need it back.</p><form method="post" action="/sign-out"><button>Sign in again</button></form>`,
+    { status: 403 },
+  );
+
+export const problemPage = (status: number, message: string) => page("Problem", html`<h1>That did not work</h1><p>${message}</p><p><a href="/runs">My runs</a></p>`, { status });
+
+/** A job that stopped early has lost nothing: the host keeps every accepted verdict. */
+const canGoOn = (run: Run) => run.job !== null && !isOpen(run) && !run.accepted;
+
+function statusOf(run: Run): string {
+  if (canGoOn(run) && !run.sign_in_again) return `not finished (${run.stop_reason ?? "unknown"}): start it again to go on`;
+  if (run.status === "waiting") return `waits for a manager: ${run.pending.length} to answer`;
+  if (run.status === "ended") return run.accepted ? "finished" : run.sign_in_again ? "stopped: sign in again" : `stopped: ${run.stop_reason ?? "unknown"}`;
+  return run.status;
+}
+
+const table = (runs: Run[]) =>
+  runs.length > 0
+    ? html`<table><tr><th>Started</th><th>By</th><th>State</th><th>Cost</th></tr>${runs.map((run) => html`<tr><td><a href="/runs/${run.id}">${when(run.started_at)}</a></td><td>${run.trigger}</td><td>${statusOf(run)}</td><td>${money(run.dollars)}</td></tr>`)}</table>`
+    : html`<p class="muted">No runs yet.</p>`;
+
+function morning(who: Who, company: Company): Html {
+  const at = `${company.morning.slice(0, 5)}, ${company.time_zone}`;
+  if (!company.morning_user) return html`<p>Every morning at ${at} the worker triages with its own sign-in.</p><form method="post" action="/morning/me"><button>Use my sign-in instead</button></form>`;
+  const mine = company.morning_user === who.userId;
+  return html`<p>Every morning at ${at} the worker triages with ${mine ? "your sign-in" : `the sign-in of ${company.morning_user}`}. When that ends, the run stops.</p>${(mine || who.role === "manager") && html`<form method="post" action="/morning/worker"><button>Use the worker's own sign-in</button></form>`}`;
+}
+
+/** A manager always sees the month's cost, and is told when it stops the worker. A clerk is told only that. */
+function budgetNote(who: Who, budget: Budget): Html {
+  const why = whyNoRun(budget, SESSION_DOLLARS);
+  return html`${why && html`<p class="note" role="alert">${why}</p>`}${who.role === "manager" && budget.dollars !== null && html`<p class="muted">Cost of the worker in ${budget.month}: $${budget.used.toFixed(2)} of $${budget.dollars.toFixed(2)}, with what open runs may still need.</p>`}`;
+}
+
+const PAYMENT_STATES: Record<PaymentRow["status"], string> = { working: "at work", ended: "finished" };
+const paymentState = (run: PaymentRow) => (run.status === "ended" && run.stop_reason !== "finished" ? `stopped: ${(run.stop_reason ?? "unknown").replaceAll("_", " ")}` : PAYMENT_STATES[run.status]);
+const paymentTable = (runs: PaymentRow[]) =>
+  runs.length > 0
+    ? html`<table><tr><th>Started</th><th>By</th><th>State</th></tr>${runs.map((run) => html`<tr><td><a href="/payment-runs/${run.id}">${when(run.started_at)}</a></td><td>${run.trigger}</td><td>${paymentState(run)}</td></tr>`)}</table>`
+    : html`<p class="muted">No payment runs yet.</p>`;
+const PAYMENT_NOTE = "Code settles the exact matches. Only the rest goes to the agent. No invoice is marked ready to pay without the approval that the policy asks for.";
+
+export const runsPage = (who: Who, { runs, companyRuns, payments, storedUntil, company, monthEnd, budget }: { runs: Run[]; companyRuns: Run[]; payments: PaymentRow[]; storedUntil: Date | undefined; company: Company | undefined; monthEnd: string | undefined; budget: Budget }) =>
+  inside(
+    who,
+    "My runs",
+    html`${budgetNote(who, budget)}${(runs[0]?.sign_in_again || (payments[0]?.user_id === who.userId && payments[0].stop_reason === "sign_in_ended")) && html`<p class="note">Your last run stopped, because your stored sign-in had ended. <a href="/connect">Sign in again</a></p>`}${
+      storedUntil && storedUntil.getTime() > Date.now()
+        ? html`<p>The worker may read ${who.company}'s supplier documents as you until ${when(storedUntil)}. <a href="/connect">Sign in again</a></p><form method="post" action="/payment-runs"><button>Start a payment run</button> <span class="muted">${PAYMENT_NOTE}</span></form><form method="post" action="/runs"><button>Start a triage by the agent alone</button></form>${monthEnd && html`<form method="post" action="/month-end"><button>Start or go on with ${monthEnd}</button></form>`}`
+        : html`<p>The worker reads supplier documents as you, so it needs your sign-in first.</p><p><a href="/connect">Allow the worker to read as me</a></p>`
+    }
+<h2>Payment runs of ${who.company}</h2>${paymentTable(payments)}
+<h2>My sessions with the agent</h2>${table(runs)}
+<h2>The worker's own runs for ${who.company}</h2>${company && morning(who, company)}${table(companyRuns)}`,
+  );
+
+function describe(event: HostEvent): string {
+  switch (event.type) {
+    case "tool.completed":
+      return `${event.parent === undefined ? "" : "in an investigation: "}${event.permission} ${event.name} ${event.input}${event.error ? `, error: ${event.error}` : ""}`;
+    case "model.failed":
+      return `the model's call failed: ${event.error}`;
+    case "session.waiting":
+      return `waits for a person: ${event.pending.map((p) => p.subject).join(", ")}`;
+    case "session.ended":
+      return `ended: ${event.stop.reason} (${event.stop.detail})`;
+    case "context.cleared":
+      return `${event.turns} old turns were cleared to save room: from about ${event.tokens_before.toLocaleString("en-US")} to ${event.tokens_after.toLocaleString("en-US")} tokens`;
+    case "session.started":
+      return "started";
+    case "model.completed":
+      return "the model answered";
+    case "session.feedback":
+      return "the check sent the triage back";
+    case "network.refused":
+      return "a request to another host was refused";
+  }
+}
+
+const caseLink = (document: string) => html`<a href="/cases/${encodeURIComponent(document)}">${document}</a>`;
+const triageRow = (d: DocumentResult) =>
+  html`<tr><td>${caseLink(d.document)}</td><td>${d.decision}${"code" in d && ` (${d.code})`}</td><td>${d.billed.toLocaleString("en-US")}</td><td>${d.message}${"question" in d && html` <strong>${d.question}</strong>`}</td></tr>`;
+
+export function runPage(who: Who, { run, events, stale }: OpenedRun): Response {
+  const body = html`${stale && html`<p class="note">Another part of the system did not answer. This is the last known state.</p>`}
+${canGoOn(run) && html`<p class="note">The verdicts so far are kept. Start ${run.job ?? ""} again on <a href="/runs">My runs</a>, and it goes on with the documents that are left.</p>`}
+${run.sign_in_again && html`<p class="note">Your stored sign-in could not be used any more, so the run stopped. <a href="/connect">Sign in again</a>, then start a new run.</p>`}
+<p><strong>${statusOf(run)}</strong>. Started ${when(run.started_at)}, ${run.turns} turns, ${money(run.dollars)}. Trigger: ${run.trigger}.</p>
+${run.attempts.length > 0 && html`<p>Checked by code: ${run.attempts.map((a, i) => `${i > 0 ? ", then " : ""}${a.passed ? "passed" : `refused (${a.problems.length} problems)`}`)}.</p>`}
+<p class="muted">Session ${run.session_id ?? "not started"}</p>
+${run.pending.length > 0 && html`<h2>Questions for a manager</h2><ul>${run.pending.map((p) => html`<li>${p.summary}</li>`)}</ul>`}
+${run.result !== null && html`<h2>Triage</h2><table><tr><th>Document</th><th>Decision</th><th>PKR</th><th>For you</th></tr>${run.result.documents.map(triageRow)}</table>`}
+${run.answer && html`<h2>Not handed over</h2><pre>${run.answer}</pre>`}
+${events.length > 0 && html`<h2>What happened</h2><table>${events.map((e) => html`<tr><td>${e.time.slice(11, 19)}</td><td>${describe(e)}</td></tr>`)}</table>`}`;
+  // The page asks again by itself while the worker works. There is no script to do it.
+  return inside(who, "Run", body, { headers: isOpen(run) && run.status !== "waiting" ? { refresh: "5" } : {} });
+}
+
+const pkr = (amount: number) => amount.toLocaleString("en-US");
+const credits = (open: PaymentLine["credits"]) => open.map((c) => html` <strong>ATTENTION: ${c.id}, PKR ${pkr(c.total)}, is open on the same order. The supplier calls it "${c.form}".</strong>`);
+const SAID: Record<Status, string> = { waiting: "waits for a manager", rejected: "rejected by a manager", refused: "refused by the policy", done: "ready to pay, on its way to accounting", confirmed: "ready to pay, booked in accounting" };
+const stateOf = ({ status, why }: { status: Status; why: string }) => `${SAID[status]}${why && `: ${why}`}`;
+
+/** `states` is undefined when the action layer did not answer. Then the page shows what it said when the run asked. */
+export function paymentPage(who: Who, run: PaymentRow, lines: PaymentLine[], states: State[] | undefined): Response {
+  const matches = lines.filter((l) => l.result?.decision === "match");
+  const exceptions = lines.filter((l) => l.result !== null && l.result.decision !== "match");
+  const open = lines.filter((l) => l.result === null);
+  const now = (document: string, kind: State["kind"]) => states?.find((s) => s.document === document && s.kind === kind);
+  const payment = (l: PaymentLine): string => {
+    // A refusal makes no action, so an older action of the same document must not hide it.
+    const state = l.asked === "refused" ? undefined : now(l.document, "mark_ready_to_pay");
+    return state ? stateOf(state) : l.asked ? stateOf({ status: l.asked, why: l.why }) : "not asked for yet";
+  };
+  const credited = exceptions.flatMap((l) => now(l.document, "apply_supplier_credit") ?? []);
+  const total = matches.reduce((sum, l) => sum + (l.result?.billed ?? 0), 0);
+  const body = html`<p><strong>${paymentState(run)}</strong>. Started ${when(run.started_at)}. Trigger: ${run.trigger}. ${PAYMENT_NOTE}</p>
+${run.why && html`<p class="note">${run.why}${run.stop_reason === "sign_in_ended" && run.user_id === who.userId && html` <a href="/connect">Sign in again</a>`}</p>`}
+${!states && html`<p class="note">The action layer did not answer. This is what it said when the run asked.</p>`}
+<p>${lines.length} open documents: ${lines.filter((l) => l.settled_by === "code").length} settled by code, ${lines.filter((l) => l.settled_by === "agent").length} decided by the agent, ${open.length} without a verdict.</p>
+${matches.length > 0 && html`<h2>Full matches: ${matches.length} documents, PKR ${pkr(total)}</h2>${who.role === "manager" && html`<p>What waits for you is on the <a href="/approvals">Approvals</a> page.</p>`}<table><tr><th>Document</th><th>Supplier</th><th>Order</th><th>PKR</th><th>Settled by</th><th>State</th></tr>${matches.map(
+    (l) => html`<tr><td>${caseLink(l.document)}</td><td>${l.supplier ?? ""}${credits(l.credits)}</td><td>${l.result?.order_id ?? ""}</td><td>${pkr(l.result?.billed ?? 0)}</td><td>${l.rule ?? ""}</td><td>${payment(l)}</td></tr>`,
+  )}</table>`}
+${credited.length > 0 && html`<h2>Credits that the agent asked for</h2><ul>${credited.map((s) => html`<li>${caseLink(s.document)}: ${stateOf(s)}</li>`)}</ul>`}
+${exceptions.length > 0 && html`<h2>For you to look at</h2><table><tr><th>Document</th><th>Decision</th><th>PKR</th><th>For you</th></tr>${exceptions.map((l) => triageRow(l.result!))}</table>`}
+${open.length > 0 && run.status !== "working" && html`<h2>Without a verdict</h2><p class="note">The agent did not decide these. A person must look at them.</p><ul>${open.map((l) => html`<li>${caseLink(l.document)}: ${l.why}</li>`)}</ul>`}
+${run.agent_run !== null && (run.user_id === who.userId || run.user_id === "service") && html`<p><a href="/runs/${run.agent_run}">The agent's session for the exceptions</a></p>`}`;
+  return inside(who, "Payment run", body, { headers: run.status === "working" ? { refresh: "5" } : {} });
+}
+
+type Names = Map<string, string>;
+const nameOf = (names: Names, user: string) => (user === "service" ? "the worker" : (names.get(user) ?? user));
+
+/** What the manager needs to decide: only what the action layer read itself in the records. Nothing that a model wrote, and a title in quotes is the supplier's. */
+function evidenceOf({ evidence: { triage, credit, invoice, open_credits } }: Waiting): Html {
+  return html`${triage && html`<p>${triage.message}</p><details><summary>${triage.order_lines.length} order lines, ${triage.receipt_lines.length} delivery lines</summary><ul>${triage.order_lines.map((l) => html`<li>${triage.order_id ?? ""}: ${l.quantity} × ${l.sku} at PKR ${pkr(l.unit_price)}</li>`)}${triage.receipt_lines.map((l) => html`<li>${l.receipt_id}: received ${l.quantity_received} × ${l.sku}</li>`)}</ul></details>`}${
+    credit && invoice && html`<p>The supplier calls it "${credit.form}". It is PKR ${pkr(credit.total)}, for ${caseLink(invoice.id)} of PKR ${pkr(invoice.total)}.</p>`
+  }${credits(open_credits)}`;
+}
+
+export function approvalsPage(who: Who, waiting: Waiting[], questions: Proposal[], names: Names, most: number, budget: Budget): Response {
+  const mine = waiting.filter((a) => !a.approved_by.includes(who.userId));
+  const others = waiting.filter((a) => a.approved_by.includes(who.userId));
+  const shown = mine.slice(0, most);
+  const progress = (a: Waiting) => `${a.approved_by.length} of ${a.needs}${a.approved_by.length > 0 ? `: ${a.approved_by.map((u) => nameOf(names, u)).join(", ")}` : ""}`;
+  const table = (actions: Waiting[], tick: boolean) => html`<table><tr>${tick && html`<th>Tick</th>`}<th>Action</th><th>Supplier and order</th><th>PKR</th><th>Evidence</th><th>Asked by</th><th>Approved</th></tr>${actions.map(
+    (a) => html`<tr>${tick && html`<td><input type="checkbox" name="tick:${a.id}" aria-label="Tick ${a.document}"></td>`}<td>${a.kind === "mark_ready_to_pay" ? "Mark ready to pay" : "Apply credit"} ${caseLink(a.document)}</td><td>${a.supplier}, ${a.order_id}</td><td>${pkr(a.paisa / 100)}</td><td>${evidenceOf(a)}</td><td>${nameOf(names, a.requested_by)}, ${when(new Date(a.created_at))}</td><td>${progress(a)}</td></tr>`,
+  )}</table>`;
+  const body = html`${budgetNote(who, budget)}${waiting.length === 0 && questions.length === 0 && html`<p class="muted">Nothing waits for an answer.</p>`}
+${shown.length > 0 && html`<form method="post" action="/approvals"><h2>${mine.length} wait for you</h2>${mine.length > shown.length && html`<p class="note">These are the ${shown.length} oldest. Answer them to see the next ones.</p>`}${table(shown, true)}<input type="hidden" name="shown" value="${shown.map((a) => a.id).join(" ")}"><label>Why, if you reject <input name="because" maxlength="300"></label><button name="say" value="approve">Approve the ticked ones</button> <button name="say" value="reject">Reject the ticked ones</button> <button name="say" value="approve-all">Approve all ${shown.length} shown</button></form>`}
+${others.length > 0 && html`<h2>You approved these. Another manager must answer too</h2>${table(others, false)}`}
+${questions.map(
+  ({ run, startedBy, pending }) => html`<form method="post" action="/runs/${run}/answers"><h2>Questions from a session of ${nameOf(names, startedBy)}</h2>${pending.map(
+    ({ subject, summary }) => html`<fieldset><legend>${subject}</legend><p>${summary}</p><label><input type="radio" name="answer:${subject}" value="approve" required> Approve</label><label><input type="radio" name="answer:${subject}" value="reject"> Reject</label></fieldset>`,
+  )}<label>Why, if you reject <input name="because" maxlength="300"></label><button>Send the answers</button></form>`,
+)}`;
+  return inside(who, "Approvals", body);
+}
+
+/** Shown when not every answer had its effect. The others were kept. */
+export const answeredPage = (who: Who, said: Answered[]) =>
+  inside(who, "Not all of it was done", html`<p class="note">Something has changed since the page was made.</p><ul>${said.map((a) => html`<li>${a.status === "gone" ? "One action: somebody else has answered it, or it waits no more" : html`${caseLink(a.document)}: ${stateOf({ status: a.status, why: a.why })}`}</li>`)}</ul><p><a href="/approvals">Approvals</a></p>`, { status: 409 });
+
+const STEPS: Record<string, string> = { received: "first seen", matched: "full match", held: "held for a person", asked: "action asked for", approved: "approved", rejected: "rejected", approval_void: "approval no longer counts", refused: "refused", acted: "carried out", confirmed: "confirmed by accounting" };
+const ACTIONS: Record<string, string> = { mark_ready_to_pay: "mark ready to pay", apply_supplier_credit: "apply credit" };
+const detailOf = (detail: CaseEvent["detail"], names: Names) =>
+  Object.entries(detail)
+    .filter(([, value]) => value !== "" && value !== null)
+    .map(([name, value]) => `${name.replaceAll("_", " ")}: ${name === "approved_by" && Array.isArray(value) ? value.map((u) => nameOf(names, String(u))).join(", ") : typeof value === "number" ? pkr(value) : typeof value === "string" ? (ACTIONS[value] ?? value) : JSON.stringify(value)}`)
+    .join("; ");
+export const casePage = (who: Who, document: string, events: CaseEvent[], names: Names) =>
+  inside(
+    who,
+    `Case ${document}`,
+    html`<p>Every step of this document, in the order it happened. Nothing here can be changed or deleted.</p><table><tr><th>When</th><th>Step</th><th>Who</th><th>What</th><th>Run</th></tr>${events.map(
+      (e) => html`<tr><td>${when(new Date(e.at))}</td><td>${STEPS[e.step] ?? e.step}</td><td>${nameOf(names, e.actor)}</td><td>${detailOf(e.detail, names)}</td><td class="muted">${e.run}</td></tr>`,
+    )}</table>`,
+  );
