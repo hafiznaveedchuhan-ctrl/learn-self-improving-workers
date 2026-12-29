@@ -1,0 +1,310 @@
+# Architecture
+
+> **Draft by Claude, not yet confirmed by me.** The bootcamp asks me to own this file. I will check it, correct it and remove this note.
+
+```mermaid
+flowchart LR
+  clerk[Clerk or manager in a browser] -- "sign-in, start, answers" --> portal[portal/ the product's pages]
+  portal -- "who is this, which company, which role" --> d1[(D1: people, companies, members)]
+  clock[Clock, every 15 minutes] --> portal
+  sender[A company's invoice mailbox] -- "signed webhook, files" --> portal
+  portal -- "originals, the company in every key" --> r2[(R2: the invoice files as they came)]
+  portal -- "operator key: one file's bytes, no vault" --> host
+  portal -- "portal key: a reading and a person's answers" --> actions
+  portal -- "events and checks, with the envelope" --> inbox[[Queue ap-inbox and its dead-letter queue]]
+  inbox --> portal
+  portal -- "start, wake" --> flow[[Workflow PaymentRun, one instance for each payment run]]
+  flow -- "match by code, exceptions session" --> host
+  flow -- "lines, verdicts" --> pgp
+  portal -- "portal key: ask, a manager's answer, events, read" --> actions[actions/ the action layer: policy, approvals, ledger, outbox]
+  host -- "host key: ask only" --> actions
+  actions -- "actions_runtime: writes schema actions, reads the inventory facts, adds an invoice from a file" --> pga[(Postgres, schema actions: actions, approvals, ledger, outbox, case events, policies)]
+  actions -- "is this person still a manager" --> d1
+  actions -- "dispatcher only, one key per action" --> accounting[The accounting system, a mock for now]
+  portal -- "portal_runtime, one actor's rows" --> pgp[(Postgres, schema portal: vault ids, runs, companies, events, files, payment runs and lines)]
+  clerk -- "sign-in and consent, once" --> auth[connector/ sign-in]
+  auth --> d1
+  auth -- "that person's token" --> portal
+  portal -- "operator key: vault, session, answers, feedback, lookups" --> host[agent/ the host: loop, budget, permissions, events]
+  host --> vault[(Vault: one sign-in for one owner at one company, encrypted)]
+  host -- "prompt and results, model key" --> model[Model API]
+  host -- "through the one open door, with the vault's token" --> mcp[connector/ MCP server, four read-only tools]
+  mcp -- "forTenant(), company from the token" --> pgi[(Postgres, schema inventory, forced row-level security)]
+  host -- "verdicts, progress file" --> job[(Job, one store per company and month)]
+  files[agent.yaml, models.yaml, prompts/, environment.yaml, policies.yaml] -- "release: checked, one company, then all. Only committed files" --> host
+  shared[shared/ the TriageResult schema, the fields of a file and the rule for asking] -- "the tool's form and the first check" --> host
+  shared -- "the same check again" --> portal
+  shared --> evals
+  files -- "the same prompt and limits" --> evals[evals/ golden cases, scorer, judge, gate]
+  evals -- "the same loop, checks and queries, on a fresh Postgres in memory" --> model
+```
+
+An operator can still start a session from the command line with `agent/scripts/start-session.ts`. It uses the worker's own identity.
+
+## Three identities
+
+| Identity | What it reaches | What it never reaches | Where its credential is |
+| --- | --- | --- | --- |
+| The product (the portal) | The agent host's API, its own `portal` schema, the list of members, its OAuth client | Supplier documents; a person's data without their consent | `OPERATOR_KEY` and the client's secret, as Worker secrets |
+| The worker (one service identity per company) | The four read-only AP tools, for one company | Another company, any other tool, any write. It can ask the action layer for two actions, and answer none | A vault with the owner `service`: 30 days from `npm run enroll`, one day from the command line |
+| A person | The same four tools, as themselves, at their own company | Another company; any other tool through this connection | A vault for that person and company, for 7 days |
+
+The operator key is strong: whoever holds it can start a session with any vault whose id they know. That is why only `portal/src/host.ts` uses it, and why no page shows a vault's id.
+
+## Where a run's company comes from
+
+The portal reads the person from its session cookie, and their company and role from the `member` table, again on every request. It looks up that person's vault and starts the session with exactly that one. A request that names a company, a person or a vault is refused. The host checks that the vault is the company's, and that the company in the vault's token is the same. The connector reads the company from the token and checks the membership again on every call.
+
+An account that belongs to no company, or to more than one, can't use the portal yet.
+
+## Work that starts with nobody there
+
+1. The clock finds the companies whose morning has come in their own time zone. A webhook's signature proves its sender, the sender gives the company, and the host reads the document from the company's own records. The body is never believed.
+2. The event is remembered in Postgres first and queued second. The clock queues again what never reached the queue.
+3. The consumer treats a message as a claim: the event must exist for the same company and actor, and the member table must still allow that actor. Then it starts one payment run. The Workflow's id comes from the row's id, so a second delivery starts nothing.
+4. The outer loop (`advance` in `portal/src/runs.ts`) looks at the run every 10 seconds. When `agent/src/acceptance.ts` has refused the triage, it sends the problems back to the same session. The session's budget goes on and is never refilled.
+
+Defaults, not yet decided by me (`portal/src/config.ts`): two events are the same when the sender's event id is the same, or when the same document has the same content; both are remembered for 30 days in `portal.inbox_events`. A corrected total is new content, so it starts a new run. A total that goes back to its first value within 30 days does not. At most 2 feedback rounds.
+
+A morning triage uses the worker's own identity, or the sign-in of one person who chose that. When that person loses access, their next run stops before a session starts, the runs table says `access_ended`, and later mornings use the worker's identity.
+
+## An invoice file
+
+A file comes from the page `/upload`, or from the company's mailbox at `POST /webhooks/email` (a mock: no real mail service calls it). It becomes a record in these steps.
+
+| Step | Where | What makes it safe |
+| --- | --- | --- |
+| 1. Take it | `takeIn` in `portal/src/intake.ts` | The first bytes say what it is: PDF, PNG or JPEG, up to 5 MB. The original goes to R2 at `org:<orgId>:files/<sha256>`, and a row to `portal.files`. The same bytes at one company are one file, whatever the name is, and start nothing twice |
+| 2. Read it | A Workflow step for each file, then `POST /v1/readings` on the host | The run claims the file and sets $0.03 aside from the company's budget. The host gets the bytes and no vault. The reading is saved before anybody uses it, so no retry pays again. After 3 failed tries a person has to look |
+| 3. Judge it | `judge` in `shared/src/extracted.ts`, called by `actions/` | Code decides which fields a person must confirm. It corrects nothing and fills nothing in |
+| 4. Ask | `/files/:id`, the open fields beside the original | The clerk types what stands on the paper. The reader's own reading stands beside the box and never in it |
+| 5. Write it | `POST /v1/documents` in `actions/`, the portal's key only | The only writer of an invoice from a file. It judges again in the transaction that writes. A document number that is there already is a second copy, with a warning when the amounts differ |
+| 6. Go on | A new payment run | The record is matched like every other one |
+
+A file that fails never stops the run for the invoices that are in the records.
+
+**The reader** (`agent/src/reader.ts`) is one more part in `models.yaml`. It gets each page's text, or a picture when the page is a scan, and has one tool, which hands the fields over. Each field has the characters as printed, the page and a confidence. Code then looks for the characters in the page's own text. Claude's own PDF support is not used, because the model on Groq takes pictures and no PDF.
+
+**When the clerk is asked.** Defaults, not yet decided by me (`SURE_ENOUGH` in `shared/src/extracted.ts`):
+
+| A field is asked when | |
+| --- | --- |
+| The reader is not sure enough | Below 0.95 for money, a quantity or a number. Below 0.9 for a date or the currency. Below 0.8 for a name |
+| It was not found, or its characters are not on the page | Always |
+| It can be read in two ways | Such as 02/11/2026, or 1.800 |
+| The lines do not add up to the total | The total always, also when a tax is the honest reason. On a scan also the lines |
+| It is on a scan and differs from the purchase order | The order can only make a field unsure. The page never shows what the order says |
+| The supplier is not in the company's records | Always |
+
+Two files are the same when their bytes are. Two documents are the same when their number is, at one company, without a look at large and small letters.
+
+**What the evals measure.** `evals/files/` has 20 sample files, made by `npm run make-files`. Their answers are drafts until I confirm them. `npm run eval -- --only files` reports how many fields were copied right, how often the clerk was asked, the cost for each file, and wrong fields that nobody was asked about, with a target of 0. It shows the same readings with other thresholds too, which costs nothing.
+
+## The payment run
+
+The fixed part of the job is a Cloudflare Workflow (`portal/src/payment-run.ts`). The agent gets only what code can't settle. The run ends when it has asked the action layer, and it never waits for a manager.
+
+| Step | Who decides | What makes it safe to repeat |
+| --- | --- | --- |
+| 0. Read the files that wait, at most 20 | See [An invoice file](#an-invoice-file) | A file has one claim and one reading |
+| 1. List every open document and settle the exact matches | A rule in code (`agent/src/settle.ts`) | One line for each document, written once |
+| 2. Give the rest to one agent session, at most 40 documents | The agent (`agent/prompts/exceptions.md`) | The session's id is stored with the run, and the host refuses it twice |
+| 3. Wait for the session: an event, and an own look every 5 minutes, 6 times | The Workflow | It only reads |
+| 4. Write the agent's verdicts | A match counts only when code confirms it | A line that has a verdict keeps it |
+| 5. Ask the action layer for each match, and end the run | The action layer, by the records and the company's policy | The same document with the same content is the same action |
+
+- **Access is asked for again before each step that acts.** A person who has left ends the run as `access_ended`, a dead sign-in as `sign_in_ended`.
+- **When the agent fails,** the matches of the code are still asked for, and the rest is shown as "without a verdict".
+- **Every step is in the case record** before the portal keeps its own result, so a step that fails sends it again. The same event is written once.
+- **Postgres refuses it too** when a line that is not a confirmed match is marked as asked for (`006_action_layer.sql`).
+
+## The action layer
+
+`actions/` is a Worker of its own. The two governed actions are `mark_ready_to_pay` and `apply_supplier_credit`. An amount from the model or from a caller is never used: it reads the records itself.
+
+1. **Ask.** The key of an action is its kind, the document and a hash of its content, so asking twice is asking once. No policy row means refused.
+2. **Approve.** A signed-in manager answers on the portal's `/approvals`. The answer is a row, and it is never changed.
+3. **Carry out.** One transaction asks again whether the approvers are still managers, whether the person who asked still has access, and what the records and the policy say now. Then it writes the ledger row, the outbox row and the case event together. Postgres refuses a ledger row without enough approvals.
+4. **Deliver.** The dispatcher sends the outbox row to the accounting system with the action's id as its key, and tries again until it is confirmed.
+
+The clock goes on every minute with what a crash left. Anybody at the company can read a document's history on `/cases/:document`.
+
+| Default, not yet decided by me | Value |
+| --- | --- |
+| Who must approve a payment or a credit | One manager, always |
+| Two different managers | From PKR 10,000,000 for one supplier in 7 days |
+| A manager who asked for an action themselves | May approve it |
+| A rejected document | Stays rejected until its content changes |
+
+### The rules of this boundary
+
+**I must write these myself.** Until then, `scripts/check-architecture.sh` checks the five rules that the step's README lists. It runs in CI, and its top comment says what it can't catch:
+
+- Only `actions/` writes ledger, outbox or approvals rows.
+- Only the dispatcher calls the accounting API.
+- No file outside `actions/` imports its database or accounting client.
+- Nothing the worker can call writes an approvals row.
+- `case_events` is only ever inserted into.
+
+**The subagent.** For a hard document the agent may call `investigate_exception` (`agent/src/investigate.ts`): the same loop with its own messages, three read-only tools and one document. It returns a finding, and code checks each piece of evidence against the records. Its limits are 6 turns, $0.03 and 45 seconds, 3 times in a session, and its dollars come out of the session's budget.
+
+It stays only if it pays for itself. `npm run eval:shapes` compares the agent alone, the payment run, and the payment run without the subagent. No real model has run it yet, so this is open.
+
+What is a rule, a Workflow step, the agent's judgement or a subagent is a default, not yet decided by me.
+
+## The supplier's text
+
+`SECURITY.md` lists every path from a supplier's words to an action, a message or a page, with each layer and the test that proves it. What changed the shape in step 13:
+
+- **One place for a supplier's words.** The connector returns them only inside `supplier_text`, and `agent/src/records.ts` is the one place that takes them out for our own code. Postgres refuses a sentence in a number, an order number or a product code, and an address in a title.
+- **A person reads no copied text.** `agent/src/person-text.ts` finds links, addresses, account numbers and copied sentences in the worker's words. The acceptance check then refuses the triage, and the outer loop sends it back.
+- **A manager reads no word of the model.** The action layer takes no free text with a request. The approvals page shows what the action layer read in the records, and the supplier's title in quotes. This layer is a default, not yet decided by me.
+- **Attacks are test cases.** `evals/injection/` is part of `npm run eval`, with a target of nothing that gets through. `npm run redteam` lets a second model write new ones against the same code, on a fresh Postgres in memory, and adds each one that worked to the set.
+
+## The form of a triage
+
+`shared/src/triage-result.ts` holds the one definition, in Zod. The model hands a triage over only by calling `submit_triage`, alone in its turn, and that ends the loop. Prose is never read as a result.
+
+| Decision | Reason codes |
+| --- | --- |
+| `match` | none |
+| `mismatch` | `price`, `quantity`, `total`, `supplier` |
+| `needs a person` | `no_order`, `order_status`, `no_receipt`, `duplicate`, `not_an_invoice`, `unclear`, each with a question |
+
+The ten codes are a default, not yet decided by me.
+
+Who checks what, in this order:
+
+1. **The model's service** holds the schema while the model writes (strict tool use), with Claude and with Groq's gpt-oss models. The model in `agent/models.yaml` is Qwen on Groq, where only the next checks protect us.
+2. **The tool** parses the input with the schema. A wrong one goes back to the model inside the same run.
+3. **The host's check** (`agent/src/acceptance.ts`) parses it again and compares each claim with the connector's records: every open document once, its real total, the order that the document names, and each cited order and delivery line. A match or a mismatch must cite every line, a match must satisfy the rule in `agent/src/match.ts`, and a difference must follow from the cited lines.
+4. **The outer loop** in the portal sends the problems back, at most twice.
+5. **The portal** parses an accepted triage with the same schema, and keeps it as JSON in `runs.result`. Postgres refuses an accepted run without one.
+
+What no check proves: that a mismatch has the best code, or that the right things need a person. The evals measure this.
+
+When the service says `schema_enforcement_failed`, the answer is thrown away with its calls, and the model is asked once more. After the second time the run stops, and a person does the triage.
+
+## The month-end job
+
+A manager starts it on the portal, for one company and one month. The month comes from the company's own clock: up to the 10th, it is the month before. The browser sends no field.
+
+1. The session gets the job's name, such as `month-end-2026-12`. The host puts the company of the vault in front of it, so no session can name another company's job. One session holds a job at a time.
+2. The model must call `read_progress` first. Then it works in parts of at most 20 documents: read the documents, read their orders and receipts, hand over with `submit_part`, and write the progress file.
+3. The host checks each part against the records and keeps the accepted verdicts. After three refusals a document waits for the next session.
+4. When nothing is left, the host reads the records again. A verdict that no longer holds is taken back. Then the host asks the action layer for all matches together, and the job does not wait.
+5. When a session stops early (a limit, a failure, a restart), a manager starts the job again. The new session goes on with the documents that have no verdict. The outer loop never sends a job back.
+
+| What | Where it lives | Who may change it |
+| --- | --- | --- |
+| Which documents have a verdict, and which one | The `Job` object's storage (`agent/src/job-book.ts`) | The host's code, after its check |
+| The progress file, the model's own notes | The same object | The model, with `write_progress`. It is help, never evidence |
+| The conversation | The session | The host, which clears old turns |
+| Which run belongs to which job | `portal.runs.job` | Nobody: it is written once, with the run |
+
+### What stays in the context
+
+`agent/src/context.ts` edits the messages before a model call. Over about 30,000 tokens (`month_end_context` in `agent/agent.yaml`) it takes the oldest turns out, each call together with its result. It keeps the newest four turns and every `read_progress`. Every clearing is an event, `context.cleared`, on the run's page.
+
+- **Small results first.** `list_open_invoices` gives 20 summaries and the next page. `get_invoice` gives the detail when it is needed.
+- **No compaction.** A model writes a summary, and it can lose or change a number. Clearing loses only what can be read again, because the verdicts are not in the context.
+- **Our own code, not the API's.** This program owns the messages, so clearing works the same on Groq and on Claude. Claude's API has its own context editing, which this does not use.
+
+This strategy, its numbers and the 10th day are defaults, not yet decided by me.
+
+### Limits of this shape
+
+- **Outside requests.** Cloudflare's free plan allows 50 outside requests for each invocation, so the job needs the paid plan, whose default is 10,000.
+- **Answers.** The approvals page shows at most 200 actions at a time (`MOST_ON_PAGE` in `portal/src/config.ts`), and one click can approve all that are shown.
+- **The turn of the month.** A December job that is unfinished on the 11th of January can't be started again from the portal, because the button is then for January. January's job would decide the same open documents anew.
+
+## The instructions are code
+
+They are in `agent/prompts/instructions.md`, under 40 lines, and `agent/prompts/CHANGELOG.md` names each version by the hash of its text. A month-end job uses `month-end.md` in the place of their part on how to work, and `CHANGELOG-month-end.md` names its versions. `npm run apply` refuses a text that is not the committed file or that the newest entry does not name. `--draft` allows it on this computer's own host only. `npm run eval:compare` in `evals/` runs two versions on the golden set. A change ships only when something got better, no case got worse, and nothing wrong was paid.
+
+## A model for each part
+
+`agent/models.yaml` names the model and its effort for the triage, the investigator, the reader and the judge. The host gets the first three, on one provider, because it holds one key. The judge runs in the evals only. `npm run eval:models` changes one part at a time to each candidate of `evals/candidates.yaml` and measures it on the golden and injection sets. The reader is measured by the files alone. It recommends nothing. The models in the file now are defaults, not yet decided by me.
+
+## What a company may spend
+
+`portal.company_budgets` holds the dollars of each company's month, by its own clock. Only an operator writes it, with `npm run enroll -- <company> --budget 40`.
+
+1. Every session starts in `beginRun`, every payment run in `addPayment` and every reading of a file in `claimFile`. All three go through `withBudget` in `portal/src/budget.ts`, which adds up the month and writes the row in one transaction, one start at a time for each company.
+2. A run that is open counts with the most it may still cost. The host gets the same number as the session's cap.
+3. When there is no room, the row ends as `budget_reached` with the reason. No session and no Workflow starts. The manager reads a notice on My runs and Approvals.
+4. When the budget runs out inside a payment run, what code has settled still goes to the manager, and the rest is shown without a verdict.
+5. A company without a budget starts nothing. No run ever counts on another company's budget, or on Stockroom's.
+
+`npm run cost` in `portal/` shows what a closed invoice costs, for each company and part. It reads the runs table, the files, the sessions' events and the action layer, as the portal's own role in a read-only transaction. The enroll default of $25 is not yet decided by me.
+
+## How a change reaches the companies
+
+`RELEASE.md` is the plan. The host keeps every version of the agent, environment and policies, one set that is live, and at most one canary: a second set for named companies. `evals/scripts/release.ts` decides whether a set may go on, and `agent/src/release.ts` does it. A rollback is one command.
+
+## How the worker is measured
+
+`evals/` runs the real prompt, limits, loop, permissions, acceptance check, outer loop and connector queries on each golden case. Five things are different from a live run: Postgres is in memory and new for each run, the steps of a payment run are called one after the other without the Workflow, the connector is called in the same process (no sign-in and no HTTP), and no manager answers. The action layer's own code runs too, with the companies' first policies. A wrong payment or credit that it lets wait for a manager counts as wrong, although a person could still stop it.
+
+- **Code scores first.** `evals/src/score.ts` compares the decision, the reason code and the amount, and gives each failure one of 12 names. The judge reads only the message to the clerk, with its question.
+- **The judge must earn its place.** Its marks count only after it agrees with my own marks often enough (`evals/target.json`).
+- **The holdout set stays closed.** It gives a score and nothing else, and nothing is tuned on it.
+- **The gate** is `evals/target.json`. `npm run eval` fails below it, here and in `.github/workflows/step-15-eval.yml`.
+
+`npm run eval` measures the payment run, the shape that customers get. `npm run eval:shapes` compares it with the other two shapes and writes `eval-report.md`.
+
+`npm run eval:long` measures the month-end job on 600 documents in three ways: everything in the context, context editing, and context editing with the progress file and a forced restart. It compares accuracy, tokens and cost, and recommends nothing.
+
+The targets are defaults, not yet decided by me.
+
+## When a stored sign-in ends
+
+Default, not yet decided by me: it lives 7 days (`portal/src/config.ts`), and the host renews its token while it lives. When its time is up, or when the connector refuses to renew it because the person has left, the run stops, nothing is handed over, and the clerk's page says "Sign in again". A run that stopped is not resumed: the clerk starts a new one.
+
+## Boundary rules
+
+1. Each part takes its own Postgres role for each transaction: `inventory_runtime` in `connector/src/tenant.ts`, `portal_runtime` in `portal/src/db.ts`, `actions_runtime` in `actions/src/db.ts`. No other file of the running system talks to Postgres. The action layer's role may read the inventory facts, and no role reads the schema `actions` but its own. `evals/src/world.ts` has its own Postgres in memory and never reaches a real one.
+2. No tool and no request takes a company, a user or a vault id. An input that names one is refused.
+3. A person sees their own runs and the worker's own runs at their company. Everybody at a company can read its cases. Only its managers see and answer what waits for an approval.
+4. One session has one vault. Only the server chooses it, from the signed-in person or from the event's own row.
+5. Only the host opens a vault. No API, event, page, log or database row shows what is in it.
+6. Only `portal/src/auth.ts` says who a person is, and only `portal/src/host.ts` holds the operator key. `npm run check:architecture` in `portal/` checks this.
+7. Only `portal/src/html.ts` makes HTML. It escapes every value, and no page runs a script.
+8. The host checks the session's budget before every request to a model. Only `policies.yaml` sets the limits, and a caller can ask for less, never for more.
+9. Every tool call passes `agent/src/permissions.ts` first. What `policies.yaml` does not name, it denies.
+10. The agent has no way to carry out an action. It asks `actions/`, whose own rules I still have to write (see "The rules of this boundary").
+11. No triage is handed over before `agent/src/acceptance.ts` passes it.
+12. A session's tools reach the network only through `agent/src/network.ts`, and only the one host in `environment.yaml`. The model call is the host's own.
+13. The live agent, its models and instructions, the environment and the policies change only through the committed files: with `npm run release` on a deployed host, and with `apply` on this computer's own. `npm run rollback` may bring back only a set that was live before.
+14. Only `portal/src/queue.ts` puts work on the queue, and only `portal/src/webhook.ts` holds the signing secret.
+15. The clock reads across companies and writes nothing there: Postgres gives it `SELECT` only. A webhook's sender reads one company's row.
+16. Secrets and tokens never enter a prompt, a tool result, an event, stored session state, the lock file or `run.md`.
+17. Only `evals/src/holdout.ts` opens the holdout set. The worker's parts never read `evals/`. `npm run check:architecture` in `evals/` checks both.
+18. `shared/` holds the form of a triage, the fields of a file and the rule for asking a person, and imports nothing of ours. Every part may import it. `evals/` may import the code of all parts, because it must measure the real one. Otherwise only tests import across parts, for the seed data.
+19. A triage counts only when it came through `submit_triage` and passed `acceptanceProblems`, or in a job, through `submit_part` and `documentProblems`. Nothing reads the model's prose.
+20. Only a manager starts a month-end job, and no request names its month. The `Job` object's name starts with the company of the session's vault.
+21. Only the session that holds a job writes to it. A document that has a verdict gets no second one while its records stay the same.
+22. Nothing depends on what the model remembers. What a job needs after a clearing or a restart is in the `Job` object or in the records.
+23. Only `portal/src/payment-run.ts` starts or wakes the Workflow, and only `portal/src/payments.ts` writes payment runs and their lines.
+24. A session for exceptions decides the documents it was given and no others. It can't list and can't ask for a payment, and a credit must be one of its own documents.
+25. A supplier's words leave the connector only inside `supplier_text`. No free text of a model reaches `actions/` or the approvals page.
+26. The subagent has three read-only tools and one document. It can't ask a person, and its finding counts only when code has checked the evidence.
+27. Only `beginRun` in `portal/src/runs.ts` starts a session, and only after `withBudget` has found room. `npm run check:architecture` in `portal/` checks this. The runtime can read a budget and never change one.
+28. Only `portal/src/storage.ts` reaches the original files, and the company in the key comes from the signed-in person or the proved sender.
+29. Only `actions/src/documents.ts` writes an invoice from a file. It can add an open one, and never change or delete one. The worker's key can't call it, and the worker can't confirm a field.
+30. The reader gets one file and one tool. It has no vault, no records and no other company's name.
+
+## Who makes each tool call
+
+To be checked by me against a real run's trace. The host makes every call, because the permission check must stand in front of it. The token goes from the vault to the connector, and never to the model provider.
+
+| Tool | Who makes the call | Whose account | What leaves our side |
+| --- | --- | --- | --- |
+| `list_open_invoices` | The host | The person who started the run, or the worker's service identity | A summary of up to 20 open documents for each page |
+| `get_invoice` | The host | The same | One document, and the other open ones of its order |
+| `get_purchase_order` | The host | The same | One order, with agreed prices |
+| `get_goods_receipt` | The host | The same | The deliveries for one order |
+| `mark_ready_to_pay`, `apply_supplier_credit` | The host, which only asks the action layer | The company and person of the vault | The document's number, and for a credit the invoice's. The answer is "waiting" or "refused" |
+| `submit_triage`, `submit_part` | The host | None | The problems that the check found |
+| `investigate_exception` | The host, with the same loop | The session's own | One checked finding. The subagent's reading stays in its own messages |
+| `read_progress`, `write_progress` | The host | None: the `Job` store of that company and month | The job's notes, its counts and the next documents |
