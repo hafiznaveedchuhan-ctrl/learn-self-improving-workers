@@ -1,0 +1,254 @@
+import { MOST_BYTES } from "../../shared/src/file-type.ts";
+import { answerActions, caseOf, statesOf, suppliersOf, waitingActions } from "./actions.ts";
+import { namesOf, signIn, signOut, whoIs, type Who } from "./auth.ts";
+import { budgetOf } from "./budget.ts";
+import { companyOf, runMorningAsMe, runMorningAsWorker, type Company } from "./companies.ts";
+import { MOST_ON_PAGE } from "./config.ts";
+import { beginConnect, finishConnect, forgetConnect } from "./connect.ts";
+import { listDreams, openDream } from "./dreams.ts";
+import { fileOf, listFiles, putAside } from "./files.ts";
+import { HostError } from "./host.ts";
+import { AS_ORIGINAL, HEADERS, STYLE } from "./html.ts";
+import { onMessages } from "./inbox.ts";
+import { answerFile, FileRefused, takeIn } from "./intake.ts";
+import { originalOf } from "./storage.ts";
+import { recoverNow, startPayment } from "./payment-run.ts";
+import { pauseOf } from "./pauses.ts";
+import { linesOf, listPayments, readPayment } from "./payments.ts";
+import { answeredPage, approvalsPage, casePage, dreamPage, dreamsPage, filePage, filesPage, noCompanyPage, paymentPage, problemPage, runPage, runsPage, signInPage } from "./pages.ts";
+import { answerProposals, listCompanyRuns, listProposals, listRuns, openRun, startRun, vaultOf, type Decisions, type Started } from "./runs.ts";
+import { monthEndOf, onClock } from "./schedule.ts";
+import { onEmailWebhook, onInvoiceWebhook } from "./webhook.ts";
+
+export { PaymentRun } from "./payment-run.ts";
+
+const go = (location: string, cookies: string[] = []) => {
+  const headers = new Headers({ ...HEADERS, location });
+  for (const cookie of cookies) headers.append("set-cookie", cookie);
+  return new Response(null, { status: 303, headers });
+};
+class BadRequest extends Error {}
+const ACTION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** The fields of a small form. A field that is not expected is refused, not ignored: nobody names a company or a vault. */
+async function fieldsOf(request: Request, expected: (name: string) => boolean): Promise<Map<string, string>> {
+  const body = new TextDecoder().decode(await request.arrayBuffer());
+  if (body.length > 20_000) throw new BadRequest("This form is too long.");
+  if (body && !request.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded")) throw new BadRequest("Send a form.");
+  const fields = new Map<string, string>();
+  for (const [name, value] of new URLSearchParams(body)) {
+    if (!expected(name) || fields.has(name)) throw new BadRequest("This request has a field that is not allowed here.");
+    fields.set(name, value);
+  }
+  return fields;
+}
+
+/** The one file of an upload form. */
+async function uploadOf(request: Request): Promise<{ name: string; bytes: Uint8Array }> {
+  const most = MOST_BYTES + 10_000;
+  if (Number(request.headers.get("content-length") ?? 0) > most) throw new FileRefused(`This file is larger than ${MOST_BYTES / 1_000_000} MB.`);
+  const type = request.headers.get("content-type") ?? "";
+  if (!type.startsWith("multipart/form-data")) throw new BadRequest("Send a file.");
+  const body = await request.arrayBuffer();
+  if (body.byteLength > most) throw new FileRefused(`This file is larger than ${MOST_BYTES / 1_000_000} MB.`);
+  const form = await new Response(body, { headers: { "content-type": type } }).formData().catch(() => undefined);
+  const [[name, file] = [], ...more] = [...(form?.entries() ?? [])];
+  if (more.length > 0 || name !== "file" || !(file instanceof File)) throw new BadRequest("Send one file, and nothing else.");
+  if (file.size === 0) throw new FileRefused("Choose a file first.");
+  return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+}
+
+/** The job that a manager may start now. The month comes from the company's own clock, never from the browser. */
+const monthEndFor = (who: Who, company: Company | undefined) => (who.role === "manager" && company ? monthEndOf(new Date(), company.time_zone) : undefined);
+
+function afterStart(started: Started): Response {
+  if ("busy" in started) return problemPage(409, "You have another run open. Wait until it has ended, then start this one.");
+  return go("run" in started ? `/runs/${started.run}` : "/connect");
+}
+
+async function signedIn(request: Request, env: Env, who: Who, at: string, id: string): Promise<Response> {
+  switch (at) {
+    case "GET /":
+      return go("/runs");
+    case "GET /connect":
+      return beginConnect(env, who);
+    case "GET /connect/callback": {
+      const problem = await finishConnect(env, request, who);
+      if (!problem) return go("/runs", [forgetConnect(env)]);
+      const response = problemPage(400, problem);
+      response.headers.append("set-cookie", forgetConnect(env));
+      return response;
+    }
+    case "GET /runs": {
+      const [runs, companyRuns, vault, company, payments, budget, pause] = await Promise.all([listRuns(who), listCompanyRuns(who), vaultOf(who), companyOf(who), listPayments(who), budgetOf(who), pauseOf(who)]);
+      return runsPage(who, { runs, companyRuns, payments, storedUntil: vault?.ends_at, company, monthEnd: monthEndFor(who, company), budget, pause });
+    }
+    case "POST /runs": {
+      await fieldsOf(request, () => false);
+      return afterStart(await startRun(who));
+    }
+    case "POST /payment-runs": {
+      await fieldsOf(request, () => false);
+      const started = await startPayment(who);
+      return go("payment" in started ? `/payment-runs/${started.payment}` : "/connect");
+    }
+    case "POST /pause/try-again": {
+      if (who.role !== "manager") return problemPage(403, "Only a manager decides this.");
+      await fieldsOf(request, () => false);
+      const run = await recoverNow(who);
+      return run ? go(`/payment-runs/${run.id}`) : problemPage(409, "The worker does not wait for this decision any more.");
+    }
+    case "GET /payment-runs/:id": {
+      const run = await readPayment(who, id);
+      if (!run) return problemPage(404, "There is no such payment run.");
+      const lines = await linesOf(who, id);
+      const states = await statesOf(who, lines.map((l) => l.document)).catch((error: unknown) => {
+        if (!(error instanceof HostError)) throw error;
+        return undefined;
+      });
+      return paymentPage(who, run, lines, states);
+    }
+    case "POST /month-end": {
+      if (who.role !== "manager") return problemPage(403, "Only a manager starts the month-end job.");
+      await fieldsOf(request, () => false);
+      const job = monthEndFor(who, await companyOf(who));
+      return job ? afterStart(await startRun(who, job)) : problemPage(409, "Stockroom has not set up your company's clock yet, so the month is not known. Ask Stockroom to do it.");
+    }
+    case "POST /morning/me":
+    case "POST /morning/worker": {
+      await fieldsOf(request, () => false);
+      const changed = await (at.endsWith("/me") ? runMorningAsMe(who) : runMorningAsWorker(who));
+      return changed ? go("/runs") : problemPage(409, "Somebody else's sign-in is used for the morning triage. A manager can change that.");
+    }
+    case "GET /runs/:id": {
+      const opened = await openRun(who, id);
+      return opened ? runPage(who, opened) : problemPage(404, "There is no such run.");
+    }
+    case "GET /approvals": {
+      if (who.role !== "manager") return problemPage(403, "Only a manager approves.");
+      const [waiting, questions, names, budget] = await Promise.all([waitingActions(who), listProposals(who), namesOf(env, who.orgId), budgetOf(who)]);
+      return approvalsPage(who, waiting, questions, names, MOST_ON_PAGE, budget);
+    }
+    case "POST /approvals": {
+      if (who.role !== "manager") return problemPage(403, "Only a manager approves.");
+      const fields = await fieldsOf(request, (name) => name === "because" || name === "say" || name === "shown" || name.startsWith("tick:"));
+      const say = fields.get("say");
+      if (say !== "approve" && say !== "reject" && say !== "approve-all") throw new BadRequest("Answer approve or reject.");
+      const ticked = [...fields.keys()].filter((name) => name.startsWith("tick:")).map((name) => name.slice("tick:".length));
+      const ids = say === "approve-all" ? (fields.get("shown") ?? "").split(" ").filter(Boolean) : ticked;
+      if (ids.length === 0) throw new BadRequest("Tick at least one action first.");
+      if (ids.length > MOST_ON_PAGE || !ids.every((one) => ACTION_ID.test(one))) throw new BadRequest("This form does not name actions of the page.");
+      const said = await answerActions(who, ids, say === "reject" ? "reject" : "approve", (fields.get("because") ?? "").trim().slice(0, 300));
+      if (said.every((a) => a.status === "gone")) return problemPage(404, "Nothing waits for an answer there.");
+      return said.some((a) => a.status === "gone" || a.status === "refused" || (a.status === "rejected") !== (say === "reject")) ? answeredPage(who, said) : go("/approvals");
+    }
+    case "GET /dreams":
+      return who.role === "manager" ? dreamsPage(who, await listDreams(who)) : problemPage(403, "Only a manager sees this.");
+    case "GET /dreams/:id": {
+      if (who.role !== "manager") return problemPage(403, "Only a manager sees this.");
+      const opened = await openDream(who, id);
+      return opened ? dreamPage(who, opened) : problemPage(404, "There is no such page.");
+    }
+    case "GET /upload":
+      return filesPage(who, await listFiles(who));
+    case "POST /upload": {
+      const ready = (await companyOf(who))?.service_vault;
+      if (!ready) return problemPage(409, "Stockroom has not set up the worker for your company yet, so nobody would read the file. Ask Stockroom to do it.");
+      const { file } = await takeIn(who, { ...(await uploadOf(request)), source: "upload", sentBy: who.userId });
+      return go(`/files/${file.id}`);
+    }
+    case "GET /files/:id": {
+      const file = await fileOf(who, id);
+      if (!file) return problemPage(404, "There is no such file.");
+      const asksSupplier = file.status === "unsure" && file.open.some((o) => o.name === "supplier");
+      return filePage(who, file, await namesOf(env, who.orgId), asksSupplier ? await suppliersOf(who) : []);
+    }
+    case "GET /files/:id/original": {
+      const file = await fileOf(who, id);
+      const bytes = file && (await originalOf(who, file.sha256));
+      if (!bytes) return problemPage(404, "There is no such file.");
+      // The type is what the first bytes said, and never what the sender said.
+      return new Response(bytes, { headers: { ...AS_ORIGINAL, "content-type": file.type, "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}` } });
+    }
+    case "POST /files/:id/answers": {
+      const fields = await fieldsOf(request, (name) => name.startsWith("field:"));
+      const result = await answerFile(who, id, new Map([...fields].map(([name, value]) => [name.slice("field:".length), value])));
+      if (result === "answered") return go(`/files/${id}`);
+      return result === "gone" ? problemPage(404, "There is no such file.") : problemPage(409, "The open fields have changed. Open the file again, and answer every one.");
+    }
+    case "POST /files/:id/aside": {
+      await fieldsOf(request, () => false);
+      return (await putAside(who, id)) ? go("/upload") : problemPage(404, "No such file waits for a person.");
+    }
+    case "GET /cases/:id": {
+      let document: string;
+      try {
+        document = decodeURIComponent(id);
+      } catch {
+        throw new BadRequest("This is not a document number.");
+      }
+      const events = document.length <= 40 ? await caseOf(who, document) : [];
+      return events.length > 0 ? casePage(who, document, events, await namesOf(env, who.orgId)) : problemPage(404, "There is no such case.");
+    }
+    case "POST /runs/:id/answers": {
+      if (who.role !== "manager") return problemPage(403, "Only a manager answers questions.");
+      const fields = await fieldsOf(request, (name) => name === "because" || name.startsWith("answer:"));
+      const because = (fields.get("because") ?? "").trim().slice(0, 300);
+      fields.delete("because");
+      const decisions: Decisions = new Map();
+      for (const [name, said] of fields) {
+        if (said !== "approve" && said !== "reject") throw new BadRequest("Answer approve or reject.");
+        decisions.set(name.slice("answer:".length), said);
+      }
+      const result = await answerProposals(who, id, decisions, because);
+      if (result === "answered") return go("/approvals");
+      return result === "gone" ? problemPage(404, "Nothing waits for an answer there.") : problemPage(409, "The questions have changed. Open them again, and answer every one.");
+    }
+    default:
+      return problemPage(404, "There is no such page.");
+  }
+}
+
+async function route(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  if (request.method === "GET" && url.pathname === "/style.css") return new Response(STYLE, { headers: { ...HEADERS, "content-type": "text/css" } });
+  if (request.method !== "GET" && request.method !== "POST") return problemPage(405, "This page can't be used that way.");
+  // Not from a browser: this caller proves itself with a signature.
+  if (request.method === "POST" && url.pathname === "/webhooks/invoice" && !url.search) return onInvoiceWebhook(env, request);
+  if (request.method === "POST" && url.pathname === "/webhooks/email" && !url.search) return onEmailWebhook(env, request);
+  // Another site's form can carry a person's cookie, but not our Origin.
+  if (request.method === "POST" && request.headers.get("origin") !== env.PORTAL_URL) return problemPage(403, "This form was not sent from the portal.");
+  const parts = url.pathname.split("/").slice(1);
+  const id = parts[0] === "runs" || parts[0] === "payment-runs" || parts[0] === "cases" || parts[0] === "files" || parts[0] === "dreams" ? (parts[1] ?? "") : "";
+  const at = `${request.method} /${id ? [parts[0], ":id", ...parts.slice(2)].join("/") : parts.join("/")}`;
+  if (url.search && at !== "GET /connect/callback") throw new BadRequest("This address takes no parameters.");
+
+  if (at === "POST /sign-in") {
+    const fields = await fieldsOf(request, (name) => name === "email" || name === "password");
+    const answer = await signIn(env, request, fields.get("email") ?? "", fields.get("password") ?? "");
+    if (answer.ok) return go("/runs", answer.headers.getSetCookie());
+    return answer.status === 429 ? signInPage("Too many tries. Wait a little.", 429) : signInPage("The email or the password is wrong.", 401);
+  }
+  if (at === "POST /sign-out") return go("/sign-in", (await signOut(env, request)).headers.getSetCookie());
+  if (at === "GET /sign-in") return signInPage();
+
+  const found = await whoIs(env, request);
+  if (!found.signedIn) return go("/sign-in");
+  return found.who ? signedIn(request, env, found.who, at, id) : noCompanyPage();
+}
+
+export default {
+  async fetch(request, env): Promise<Response> {
+    try {
+      return await route(request, env);
+    } catch (error) {
+      if (error instanceof BadRequest || error instanceof FileRefused) return problemPage(400, error.message);
+      // The log gets the kind of error and a number to find it by. Messages can hold a person's data.
+      const reference = crypto.randomUUID();
+      console.error(JSON.stringify({ reference, error: error instanceof Error ? error.name : "unknown", ...(error instanceof HostError && { status: error.status }) }));
+      return problemPage(error instanceof HostError ? 502 : 500, `Something went wrong on our side. Try again. Reference: ${reference}`);
+    }
+  },
+  scheduled: (controller) => onClock(new Date(controller.scheduledTime)),
+  queue: (batch, env) => onMessages(batch, env),
+} satisfies ExportedHandler<Env>;

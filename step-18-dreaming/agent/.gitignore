@@ -1,0 +1,11 @@
+node_modules/
+.cloudflare/
+dist/
+.env*
+!.env.example
+.dev.vars*
+traces/
+sessions/
+# Local ids mean nothing on another computer. agent.lock.json, for the deployed host, is committed.
+agent.local.lock.json
+agent.previous.local.lock.json
