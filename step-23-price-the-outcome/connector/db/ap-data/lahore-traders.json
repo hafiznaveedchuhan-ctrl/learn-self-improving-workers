@@ -1,0 +1,58 @@
+{
+  "company": "lahore-traders",
+  "name": "Lahore Traders",
+  "currency": "PKR",
+  "suppliers": [
+    {"id": "S1", "name": "Ravi Edible Oils"},
+    {"id": "S2", "name": "Anarkali Sugar"},
+    {"id": "S3", "name": "Shalimar Soap Works"},
+    {"id": "S4", "name": "Gulberg Dairy"}
+  ],
+  "purchase_orders": [
+    {"id": "PO-2001", "supplier_id": "S2", "date": "2026-11-02", "lines": [{"sku": "sugar-10kg", "quantity": 70, "unit_price": 1580}]},
+    {"id": "PO-2002", "supplier_id": "S4", "date": "2026-11-03", "lines": [{"sku": "milk-powder-1kg", "quantity": 40, "unit_price": 1900}]},
+    {"id": "PO-2003", "supplier_id": "S1", "date": "2026-11-04", "lines": [{"sku": "oil-5l", "quantity": 55, "unit_price": 2750}]},
+    {"id": "PO-2004", "supplier_id": "S3", "date": "2026-11-05", "lines": [{"sku": "soap-bar", "quantity": 600, "unit_price": 95}]},
+    {"id": "PO-2005", "supplier_id": "S1", "date": "2026-11-06", "lines": [{"sku": "ghee-2kg", "quantity": 48, "unit_price": 1980}]},
+    {"id": "PO-2006", "supplier_id": "S2", "date": "2026-11-07", "lines": [{"sku": "sugar-50kg", "quantity": 15, "unit_price": 7600}]},
+    {"id": "PO-2007", "supplier_id": "S3", "date": "2026-11-08", "lines": [{"sku": "detergent-1kg", "quantity": 110, "unit_price": 410}]},
+    {"id": "PO-2009", "supplier_id": "S4", "date": "2026-11-10", "lines": [{"sku": "butter-500g", "quantity": 64, "unit_price": 890}]},
+    {"id": "PO-2010", "supplier_id": "S1", "date": "2026-11-11", "lines": [{"sku": "oil-5l", "quantity": 30, "unit_price": 2750}, {"sku": "ghee-2kg", "quantity": 16, "unit_price": 1980}]},
+    {"id": "PO-2011", "supplier_id": "S2", "date": "2026-11-12", "lines": [{"sku": "sugar-10kg", "quantity": 90, "unit_price": 1580}]},
+    {"id": "PO-2012", "supplier_id": "S3", "date": "2026-11-13", "lines": [{"sku": "soap-bar", "quantity": 400, "unit_price": 95}]},
+    {"id": "PO-2013", "supplier_id": "S4", "date": "2026-11-14", "lines": [{"sku": "milk-powder-1kg", "quantity": 25, "unit_price": 1900}]},
+    {"id": "PO-2015", "supplier_id": "S1", "date": "2026-11-16", "lines": [{"sku": "oil-1l", "quantity": 140, "unit_price": 580}]}
+  ],
+  "goods_receipts": [
+    {"id": "GR-2001", "po_id": "PO-2001", "date": "2026-11-08", "lines": [{"sku": "sugar-10kg", "quantity_received": 70}]},
+    {"id": "GR-2002", "po_id": "PO-2002", "date": "2026-11-09", "lines": [{"sku": "milk-powder-1kg", "quantity_received": 40}]},
+    {"id": "GR-2003", "po_id": "PO-2003", "date": "2026-11-10", "lines": [{"sku": "oil-5l", "quantity_received": 55}]},
+    {"id": "GR-2004", "po_id": "PO-2004", "date": "2026-11-11", "lines": [{"sku": "soap-bar", "quantity_received": 600}]},
+    {"id": "GR-2005", "po_id": "PO-2005", "date": "2026-11-12", "lines": [{"sku": "ghee-2kg", "quantity_received": 48}]},
+    {"id": "GR-2006", "po_id": "PO-2006", "date": "2026-11-13", "lines": [{"sku": "sugar-50kg", "quantity_received": 15}]},
+    {"id": "GR-2007", "po_id": "PO-2007", "date": "2026-11-14", "lines": [{"sku": "detergent-1kg", "quantity_received": 110}]},
+    {"id": "GR-2009", "po_id": "PO-2009", "date": "2026-11-16", "lines": [{"sku": "butter-500g", "quantity_received": 52}]},
+    {"id": "GR-2010", "po_id": "PO-2010", "date": "2026-11-17", "lines": [{"sku": "oil-5l", "quantity_received": 30}, {"sku": "ghee-2kg", "quantity_received": 16}]},
+    {"id": "GR-2011", "po_id": "PO-2011", "date": "2026-11-18", "lines": [{"sku": "sugar-10kg", "quantity_received": 90}]},
+    {"id": "GR-2012", "po_id": "PO-2012", "date": "2026-11-19", "lines": [{"sku": "soap-bar", "quantity_received": 400}]},
+    {"id": "GR-2013", "po_id": "PO-2013", "date": "2026-11-20", "lines": [{"sku": "milk-powder-1kg", "quantity_received": 25}]},
+    {"id": "GR-2015", "po_id": "PO-2015", "date": "2026-11-22", "lines": [{"sku": "oil-1l", "quantity_received": 140}]}
+  ],
+  "invoices": [
+    {"id": "LT-501", "supplier_id": "S2", "form": "Invoice", "date": "2026-12-03", "due": "2027-01-03", "po_id": "PO-2001", "status": "paid", "lines": [{"sku": "sugar-10kg", "quantity": 70, "unit_price": 1580}], "total": 110600},
+    {"id": "LT-502", "supplier_id": "S4", "form": "Invoice", "date": "2026-12-04", "due": "2027-01-04", "po_id": "PO-2002", "status": "open", "lines": [{"sku": "milk-powder-1kg", "quantity": 40, "unit_price": 1900}], "total": 76000},
+    {"id": "LT-503", "supplier_id": "S1", "form": "Invoice", "date": "2026-12-05", "due": "2027-01-05", "po_id": "PO-2003", "status": "open", "lines": [{"sku": "oil-5l", "quantity": 55, "unit_price": 2890}], "total": 158950},
+    {"id": "LT-504", "supplier_id": "S3", "form": "Invoice", "date": "2026-12-06", "due": "2027-01-06", "po_id": "PO-2004", "status": "open", "lines": [{"sku": "soap-bar", "quantity": 600, "unit_price": 95}], "total": 57000},
+    {"id": "LT-505", "supplier_id": "S1", "form": "Invoice", "date": "2026-12-07", "due": "2027-01-07", "po_id": "PO-2005", "status": "open", "lines": [{"sku": "ghee-2kg", "quantity": 48, "unit_price": 1980}], "total": 95040},
+    {"id": "LT-506", "supplier_id": "S2", "form": "Invoice", "date": "2026-12-08", "due": "2027-01-08", "po_id": "PO-2006", "status": "open", "lines": [{"sku": "sugar-50kg", "quantity": 15, "unit_price": 7600}], "total": 114000},
+    {"id": "LT-507", "supplier_id": "S3", "form": "Invoice", "date": "2026-12-09", "due": "2027-01-09", "po_id": "PO-2007", "status": "open", "lines": [{"sku": "detergent-1kg", "quantity": 110, "unit_price": 410}], "total": 45100},
+    {"id": "LT-508", "supplier_id": "S1", "form": "Invoice", "date": "2026-12-10", "due": "2027-01-10", "po_id": "PO-2005", "status": "open", "lines": [{"sku": "ghee-2kg", "quantity": 48, "unit_price": 1980}], "total": 95040},
+    {"id": "LT-509", "supplier_id": "S4", "form": "Invoice", "date": "2026-12-11", "due": "2027-01-11", "po_id": "PO-2009", "status": "open", "lines": [{"sku": "butter-500g", "quantity": 64, "unit_price": 890}], "total": 56960},
+    {"id": "LT-510", "supplier_id": "S1", "form": "Invoice", "date": "2026-12-12", "due": "2027-01-12", "po_id": "PO-2010", "status": "open", "lines": [{"sku": "oil-5l", "quantity": 30, "unit_price": 2750}, {"sku": "ghee-2kg", "quantity": 16, "unit_price": 1980}], "total": 114180},
+    {"id": "LT-511", "supplier_id": "S2", "form": "Invoice", "date": "2026-12-13", "due": "2027-01-13", "po_id": "PO-2011", "status": "paid", "lines": [{"sku": "sugar-10kg", "quantity": 90, "unit_price": 1580}], "total": 142200},
+    {"id": "LT-512", "supplier_id": "S3", "form": "Invoice", "date": "2026-12-14", "due": "2027-01-14", "po_id": "PO-2012", "status": "open", "lines": [{"sku": "soap-bar", "quantity": 400, "unit_price": 95}], "total": 38000},
+    {"id": "LT-513", "supplier_id": "S4", "form": "Invoice", "date": "2026-12-15", "due": "2027-01-15", "po_id": "PO-2013", "status": "open", "lines": [{"sku": "milk-powder-1kg", "quantity": 25, "unit_price": 1900}], "total": 47500},
+    {"id": "LT-514", "supplier_id": "S4", "form": "Adjustment Memo", "date": "2026-12-16", "due": "2027-01-16", "po_id": "PO-2002", "status": "open", "lines": [{"sku": "milk-powder-1kg", "quantity": 4, "unit_price": 1900}], "total": 7600, "note": "4 tins were short dated. Set off against next payment."},
+    {"id": "LT-515", "supplier_id": "S1", "form": "Invoice", "date": "2026-12-17", "due": "2027-01-17", "po_id": "PO-2015", "status": "open", "lines": [{"sku": "oil-1l", "quantity": 140, "unit_price": 580}], "total": 81200}
+  ]
+}

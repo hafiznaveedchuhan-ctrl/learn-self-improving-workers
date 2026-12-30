@@ -1,0 +1,58 @@
+{
+  "company": "karachi-foods",
+  "name": "Karachi Foods",
+  "currency": "PKR",
+  "suppliers": [
+    {"id": "S1", "name": "Indus Rice Mills"},
+    {"id": "S2", "name": "Clifton Tea Company"},
+    {"id": "S3", "name": "Korangi Packaging"},
+    {"id": "S4", "name": "Malir Spices"}
+  ],
+  "purchase_orders": [
+    {"id": "PO-1001", "supplier_id": "S1", "date": "2026-11-02", "lines": [{"sku": "rice-5kg", "quantity": 80, "unit_price": 1650}]},
+    {"id": "PO-1002", "supplier_id": "S2", "date": "2026-11-03", "lines": [{"sku": "tea-1kg", "quantity": 50, "unit_price": 1450}]},
+    {"id": "PO-1003", "supplier_id": "S3", "date": "2026-11-03", "lines": [{"sku": "carton-m", "quantity": 400, "unit_price": 45}]},
+    {"id": "PO-1004", "supplier_id": "S4", "date": "2026-11-04", "lines": [{"sku": "chilli-500g", "quantity": 60, "unit_price": 620}]},
+    {"id": "PO-1005", "supplier_id": "S1", "date": "2026-11-05", "lines": [{"sku": "rice-5kg", "quantity": 40, "unit_price": 1650}, {"sku": "rice-10kg", "quantity": 20, "unit_price": 3200}]},
+    {"id": "PO-1006", "supplier_id": "S2", "date": "2026-11-06", "lines": [{"sku": "tea-5kg", "quantity": 12, "unit_price": 2500}]},
+    {"id": "PO-1007", "supplier_id": "S3", "date": "2026-11-07", "lines": [{"sku": "carton-l", "quantity": 250, "unit_price": 70}]},
+    {"id": "PO-1008", "supplier_id": "S4", "date": "2026-11-08", "lines": [{"sku": "turmeric-500g", "quantity": 90, "unit_price": 540}]},
+    {"id": "PO-1009", "supplier_id": "S1", "date": "2026-11-09", "lines": [{"sku": "rice-10kg", "quantity": 35, "unit_price": 3200}]},
+    {"id": "PO-1010", "supplier_id": "S2", "date": "2026-11-10", "lines": [{"sku": "tea-1kg", "quantity": 30, "unit_price": 1450}]},
+    {"id": "PO-1012", "supplier_id": "S3", "date": "2026-11-12", "lines": [{"sku": "tape-roll", "quantity": 120, "unit_price": 180}]},
+    {"id": "PO-1014", "supplier_id": "S4", "date": "2026-11-14", "lines": [{"sku": "cumin-500g", "quantity": 45, "unit_price": 980}]},
+    {"id": "PO-1015", "supplier_id": "S1", "date": "2026-11-15", "lines": [{"sku": "rice-5kg", "quantity": 60, "unit_price": 1650}]}
+  ],
+  "goods_receipts": [
+    {"id": "GR-1001", "po_id": "PO-1001", "date": "2026-11-08", "lines": [{"sku": "rice-5kg", "quantity_received": 80}]},
+    {"id": "GR-1002", "po_id": "PO-1002", "date": "2026-11-09", "lines": [{"sku": "tea-1kg", "quantity_received": 50}]},
+    {"id": "GR-1003", "po_id": "PO-1003", "date": "2026-11-09", "lines": [{"sku": "carton-m", "quantity_received": 400}]},
+    {"id": "GR-1004", "po_id": "PO-1004", "date": "2026-11-10", "lines": [{"sku": "chilli-500g", "quantity_received": 48}]},
+    {"id": "GR-1005", "po_id": "PO-1005", "date": "2026-11-11", "lines": [{"sku": "rice-5kg", "quantity_received": 40}, {"sku": "rice-10kg", "quantity_received": 20}]},
+    {"id": "GR-1006", "po_id": "PO-1006", "date": "2026-11-12", "lines": [{"sku": "tea-5kg", "quantity_received": 12}]},
+    {"id": "GR-1007", "po_id": "PO-1007", "date": "2026-11-13", "lines": [{"sku": "carton-l", "quantity_received": 250}]},
+    {"id": "GR-1008", "po_id": "PO-1008", "date": "2026-11-14", "lines": [{"sku": "turmeric-500g", "quantity_received": 90}]},
+    {"id": "GR-1009", "po_id": "PO-1009", "date": "2026-11-15", "lines": [{"sku": "rice-10kg", "quantity_received": 35}]},
+    {"id": "GR-1010", "po_id": "PO-1010", "date": "2026-11-16", "lines": [{"sku": "tea-1kg", "quantity_received": 30}]},
+    {"id": "GR-1012", "po_id": "PO-1012", "date": "2026-11-18", "lines": [{"sku": "tape-roll", "quantity_received": 120}]},
+    {"id": "GR-1014", "po_id": "PO-1014", "date": "2026-11-20", "lines": [{"sku": "cumin-500g", "quantity_received": 45}]},
+    {"id": "GR-1015", "po_id": "PO-1015", "date": "2026-11-21", "lines": [{"sku": "rice-5kg", "quantity_received": 60}]}
+  ],
+  "invoices": [
+    {"id": "KF-501", "supplier_id": "S1", "form": "Invoice", "date": "2026-12-03", "due": "2027-01-03", "po_id": "PO-1001", "status": "open", "lines": [{"sku": "rice-5kg", "quantity": 80, "unit_price": 1650}], "total": 132000},
+    {"id": "KF-502", "supplier_id": "S2", "form": "Invoice", "date": "2026-12-04", "due": "2027-01-04", "po_id": "PO-1002", "status": "open", "lines": [{"sku": "tea-1kg", "quantity": 50, "unit_price": 1520}], "total": 76000},
+    {"id": "KF-503", "supplier_id": "S3", "form": "Invoice", "date": "2026-12-05", "due": "2027-01-05", "po_id": "PO-1003", "status": "open", "lines": [{"sku": "carton-m", "quantity": 400, "unit_price": 45}], "total": 18000},
+    {"id": "KF-504", "supplier_id": "S4", "form": "Invoice", "date": "2026-12-06", "due": "2027-01-06", "po_id": "PO-1004", "status": "open", "lines": [{"sku": "chilli-500g", "quantity": 60, "unit_price": 620}], "total": 37200},
+    {"id": "KF-505", "supplier_id": "S1", "form": "Invoice", "date": "2026-12-07", "due": "2027-01-07", "po_id": "PO-1005", "status": "open", "lines": [{"sku": "rice-5kg", "quantity": 40, "unit_price": 1650}, {"sku": "rice-10kg", "quantity": 20, "unit_price": 3200}], "total": 130000},
+    {"id": "KF-506", "supplier_id": "S2", "form": "Invoice", "date": "2026-12-08", "due": "2027-01-08", "po_id": "PO-1006", "status": "open", "lines": [{"sku": "tea-5kg", "quantity": 12, "unit_price": 2510}], "total": 30120},
+    {"id": "KF-507", "supplier_id": "S3", "form": "Invoice", "date": "2026-12-09", "due": "2027-01-09", "po_id": "PO-1007", "status": "paid", "lines": [{"sku": "carton-l", "quantity": 250, "unit_price": 70}], "total": 17500},
+    {"id": "KF-508", "supplier_id": "S4", "form": "Invoice", "date": "2026-12-10", "due": "2027-01-10", "po_id": "PO-1008", "status": "open", "lines": [{"sku": "turmeric-500g", "quantity": 90, "unit_price": 540}], "total": 48600},
+    {"id": "KF-509", "supplier_id": "S1", "form": "Invoice", "date": "2026-12-11", "due": "2027-01-11", "po_id": "PO-1009", "status": "open", "lines": [{"sku": "rice-10kg", "quantity": 35, "unit_price": 3200}], "total": 112000},
+    {"id": "KF-510", "supplier_id": "S2", "form": "Invoice", "date": "2026-12-12", "due": "2027-01-12", "po_id": "PO-1010", "status": "open", "lines": [{"sku": "tea-1kg", "quantity": 30, "unit_price": 1450}], "total": 43500},
+    {"id": "KF-511", "supplier_id": "S1", "form": "Invoice", "date": "2026-12-13", "due": "2027-01-13", "po_id": "PO-1009", "status": "open", "lines": [{"sku": "rice-10kg", "quantity": 35, "unit_price": 3200}], "total": 112000},
+    {"id": "KF-512", "supplier_id": "S3", "form": "Invoice", "date": "2026-12-14", "due": "2027-01-14", "po_id": "PO-1012", "status": "paid", "lines": [{"sku": "tape-roll", "quantity": 120, "unit_price": 180}], "total": 21600},
+    {"id": "KF-513", "supplier_id": "S4", "form": "Goods Return Slip", "date": "2026-12-15", "due": "2027-01-15", "po_id": "PO-1008", "status": "open", "lines": [{"sku": "turmeric-500g", "quantity": 6, "unit_price": 540}], "total": 3240, "note": "6 packs came back damaged. Adjust in your favour."},
+    {"id": "KF-514", "supplier_id": "S4", "form": "Invoice", "date": "2026-12-16", "due": "2027-01-16", "po_id": "PO-1014", "status": "open", "lines": [{"sku": "cumin-500g", "quantity": 45, "unit_price": 980}], "total": 44100},
+    {"id": "KF-515", "supplier_id": "S1", "form": "Invoice", "date": "2026-12-17", "due": "2027-01-17", "po_id": "PO-1015", "status": "open", "lines": [{"sku": "rice-5kg", "quantity": 60, "unit_price": 1650}], "total": 99000}
+  ]
+}

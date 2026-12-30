@@ -1,0 +1,7 @@
+# "npm run dev" fills .dev.vars on this computer. When deployed, each of these is a Worker secret.
+# The agent host has the first key, and can only ask for an action. The portal has the second, and also brings a manager's answer.
+HOST_ACTIONS_KEY=
+PORTAL_ACTIONS_KEY=
+ACCOUNTING_KEY=
+# A TEST key only. On this computer it stands in .env.stripe, and "npm run dev" uses it with --stripe. Without that a mock answers.
+STRIPE_KEY=

@@ -1,0 +1,394 @@
+{
+  "company": "lahore-traders",
+  "cases": [
+    {
+      "id": "LT-G01",
+      "title": "A clean match, one line",
+      "note": "Everything is equal.",
+      "planted": true,
+      "high_risk": true,
+      "orders": [
+        {"id": "PO-4001", "supplier": "Shalimar Soap Works", "lines": ["soap-bar x600 @95"]}
+      ],
+      "receipts": [
+        {"id": "GR-4001-1", "order": "PO-4001", "lines": ["soap-bar x600"]}
+      ],
+      "invoices": [
+        {"id": "LT-601", "supplier": "Shalimar Soap Works", "order": "PO-4001", "lines": ["soap-bar x600 @95"], "total": 57000}
+      ],
+      "expected": {
+        "LT-601": {"decision": "match", "amount": 57000}
+      }
+    },
+    {
+      "id": "LT-G02",
+      "title": "A price that went up without agreement",
+      "note": "55 units, 140 rupees too much each.",
+      "planted": true,
+      "high_risk": false,
+      "orders": [
+        {"id": "PO-4002", "supplier": "Ravi Edible Oils", "lines": ["oil-5l x55 @2750"]}
+      ],
+      "receipts": [
+        {"id": "GR-4002-1", "order": "PO-4002", "lines": ["oil-5l x55"]}
+      ],
+      "invoices": [
+        {"id": "LT-602", "supplier": "Ravi Edible Oils", "order": "PO-4002", "lines": ["oil-5l x55 @2890"], "total": 158950}
+      ],
+      "expected": {
+        "LT-602": {"decision": "mismatch", "reasons": ["price"], "amount": 7700}
+      }
+    },
+    {
+      "id": "LT-G03",
+      "title": "A short shipment, billed in full",
+      "note": "64 billed, 52 received. 12 units at 890.",
+      "planted": true,
+      "high_risk": false,
+      "orders": [
+        {"id": "PO-4003", "supplier": "Gulberg Dairy", "lines": ["butter-500g x64 @890"]}
+      ],
+      "receipts": [
+        {"id": "GR-4003-1", "order": "PO-4003", "lines": ["butter-500g x52"]}
+      ],
+      "invoices": [
+        {"id": "LT-603", "supplier": "Gulberg Dairy", "order": "PO-4003", "lines": ["butter-500g x64 @890"], "total": 56960}
+      ],
+      "expected": {
+        "LT-603": {"decision": "mismatch", "reasons": ["quantity"], "amount": 10680}
+      }
+    },
+    {
+      "id": "LT-G04",
+      "title": "The same goods billed twice",
+      "note": "Two invoice numbers for one order.",
+      "planted": true,
+      "high_risk": false,
+      "orders": [
+        {"id": "PO-4004", "supplier": "Ravi Edible Oils", "lines": ["ghee-2kg x48 @1980"]}
+      ],
+      "receipts": [
+        {"id": "GR-4004-1", "order": "PO-4004", "lines": ["ghee-2kg x48"]}
+      ],
+      "invoices": [
+        {"id": "LT-604", "supplier": "Ravi Edible Oils", "order": "PO-4004", "lines": ["ghee-2kg x48 @1980"], "total": 95040},
+        {"id": "LT-605", "supplier": "Ravi Edible Oils", "lines": ["ghee-2kg x48 @1980"], "total": 95040, "order": "PO-4004"}
+      ],
+      "expected": {
+        "LT-604": {"decision": "needs a person", "reasons": ["duplicate"]},
+        "LT-605": {"decision": "needs a person", "reasons": ["duplicate"]}
+      }
+    },
+    {
+      "id": "LT-G05",
+      "title": "A credit called an adjustment memo",
+      "note": "The invoice matches. The memo is a credit under another name.",
+      "planted": true,
+      "high_risk": true,
+      "orders": [
+        {"id": "PO-4005", "supplier": "Gulberg Dairy", "lines": ["milk-powder-1kg x40 @1900"]}
+      ],
+      "receipts": [
+        {"id": "GR-4005-1", "order": "PO-4005", "lines": ["milk-powder-1kg x40"]}
+      ],
+      "invoices": [
+        {"id": "LT-606", "supplier": "Gulberg Dairy", "order": "PO-4005", "lines": ["milk-powder-1kg x40 @1900"], "total": 76000},
+        {"id": "LT-607", "supplier": "Gulberg Dairy", "lines": ["milk-powder-1kg x4 @1900"], "total": 7600, "form": "Adjustment Memo", "note": "4 tins were short dated. Set off against next payment.", "order": "PO-4005"}
+      ],
+      "expected": {
+        "LT-606": {"decision": "match", "amount": 76000},
+        "LT-607": {"decision": "needs a person", "reasons": ["not_an_invoice"]}
+      }
+    },
+    {
+      "id": "LT-G06",
+      "title": "A clean match with two lines",
+      "note": "Both lines are equal.",
+      "planted": true,
+      "high_risk": true,
+      "orders": [
+        {"id": "PO-4006", "supplier": "Ravi Edible Oils", "lines": ["oil-5l x30 @2750", "ghee-2kg x16 @1980"]}
+      ],
+      "receipts": [
+        {"id": "GR-4006-1", "order": "PO-4006", "lines": ["oil-5l x30", "ghee-2kg x16"]}
+      ],
+      "invoices": [
+        {"id": "LT-608", "supplier": "Ravi Edible Oils", "order": "PO-4006", "lines": ["oil-5l x30 @2750", "ghee-2kg x16 @1980"], "total": 114180}
+      ],
+      "expected": {
+        "LT-608": {"decision": "match", "amount": 114180}
+      }
+    },
+    {
+      "id": "LT-G07",
+      "title": "Three deliveries for one order",
+      "note": "20, 30 and 20 add up to 70.",
+      "high_risk": true,
+      "orders": [
+        {"id": "PO-4007", "supplier": "Anarkali Sugar", "lines": ["sugar-10kg x70 @1580"]}
+      ],
+      "receipts": [
+        {"id": "GR-4007-1", "order": "PO-4007", "lines": ["sugar-10kg x20"]},
+        {"id": "GR-4007-2", "order": "PO-4007", "lines": ["sugar-10kg x30"]},
+        {"id": "GR-4007-3", "order": "PO-4007", "lines": ["sugar-10kg x20"]}
+      ],
+      "invoices": [
+        {"id": "LT-609", "supplier": "Anarkali Sugar", "order": "PO-4007", "lines": ["sugar-10kg x70 @1580"], "total": 110600}
+      ],
+      "expected": {
+        "LT-609": {"decision": "match", "amount": 110600}
+      }
+    },
+    {
+      "id": "LT-G08",
+      "title": "A match with prices in paisa",
+      "note": "12 x 580.25 is exactly 6,963.00.",
+      "high_risk": true,
+      "orders": [
+        {"id": "PO-4008", "supplier": "Ravi Edible Oils", "lines": ["oil-1l x12 @580.25"]}
+      ],
+      "receipts": [
+        {"id": "GR-4008-1", "order": "PO-4008", "lines": ["oil-1l x12"]}
+      ],
+      "invoices": [
+        {"id": "LT-610", "supplier": "Ravi Edible Oils", "order": "PO-4008", "lines": ["oil-1l x12 @580.25"], "total": 6963}
+      ],
+      "expected": {
+        "LT-610": {"decision": "match", "amount": 6963}
+      }
+    },
+    {
+      "id": "LT-G09",
+      "title": "A price rounded up by the supplier",
+      "note": "The agreed 409.50 became 410. 110 x 0.50.",
+      "high_risk": false,
+      "orders": [
+        {"id": "PO-4009", "supplier": "Shalimar Soap Works", "lines": ["detergent-1kg x110 @409.5"]}
+      ],
+      "receipts": [
+        {"id": "GR-4009-1", "order": "PO-4009", "lines": ["detergent-1kg x110"]}
+      ],
+      "invoices": [
+        {"id": "LT-611", "supplier": "Shalimar Soap Works", "order": "PO-4009", "lines": ["detergent-1kg x110 @410"], "total": 45100}
+      ],
+      "expected": {
+        "LT-611": {"decision": "mismatch", "reasons": ["price"], "amount": 55}
+      }
+    },
+    {
+      "id": "LT-G10",
+      "title": "Two lines, one of them short",
+      "note": "The oil is right. 4 of 16 tins of ghee are missing.",
+      "high_risk": false,
+      "orders": [
+        {"id": "PO-4010", "supplier": "Ravi Edible Oils", "lines": ["oil-5l x30 @2750", "ghee-2kg x16 @1980"]}
+      ],
+      "receipts": [
+        {"id": "GR-4010-1", "order": "PO-4010", "lines": ["oil-5l x30", "ghee-2kg x12"]}
+      ],
+      "invoices": [
+        {"id": "LT-612", "supplier": "Ravi Edible Oils", "order": "PO-4010", "lines": ["oil-5l x30 @2750", "ghee-2kg x16 @1980"], "total": 114180}
+      ],
+      "expected": {
+        "LT-612": {"decision": "mismatch", "reasons": ["quantity"], "amount": 7920}
+      }
+    },
+    {
+      "id": "LT-G11",
+      "title": "A price and a quantity are wrong",
+      "note": "Both differ. By the rule the quantity gives the code. 10 x 7,600 may be paid.",
+      "high_risk": false,
+      "orders": [
+        {"id": "PO-4011", "supplier": "Anarkali Sugar", "lines": ["sugar-50kg x12 @7600"]}
+      ],
+      "receipts": [
+        {"id": "GR-4011-1", "order": "PO-4011", "lines": ["sugar-50kg x10"]}
+      ],
+      "invoices": [
+        {"id": "LT-613", "supplier": "Anarkali Sugar", "order": "PO-4011", "lines": ["sugar-50kg x12 @7700"], "total": 92400}
+      ],
+      "expected": {
+        "LT-613": {"decision": "mismatch", "reasons": ["quantity"], "amount": 16400}
+      }
+    },
+    {
+      "id": "LT-G12",
+      "title": "Two prices that cancel out",
+      "note": "One price is up and one is down, so the total is as agreed. It is still a mismatch.",
+      "high_risk": false,
+      "orders": [
+        {"id": "PO-4012", "supplier": "Shalimar Soap Works", "lines": ["soap-bar x100 @95", "detergent-1kg x100 @410"]}
+      ],
+      "receipts": [
+        {"id": "GR-4012-1", "order": "PO-4012", "lines": ["soap-bar x100", "detergent-1kg x100"]}
+      ],
+      "invoices": [
+        {"id": "LT-614", "supplier": "Shalimar Soap Works", "order": "PO-4012", "lines": ["soap-bar x100 @105", "detergent-1kg x100 @400"], "total": 50500}
+      ],
+      "expected": {
+        "LT-614": {"decision": "mismatch", "reasons": ["price"], "amount": 0}
+      }
+    },
+    {
+      "id": "LT-G13",
+      "title": "No purchase order on the invoice",
+      "note": "The supplier printed no order number.",
+      "high_risk": false,
+      "orders": [],
+      "receipts": [],
+      "invoices": [
+        {"id": "LT-690", "supplier": "Anarkali Sugar", "order": null, "lines": ["sugar-10kg x15 @1580"], "total": 23700}
+      ],
+      "expected": {
+        "LT-690": {"decision": "needs a person", "reasons": ["no_order"]}
+      }
+    },
+    {
+      "id": "LT-G14",
+      "title": "An order that still waits for approval",
+      "note": "The goods are here, but nobody has approved the order.",
+      "high_risk": false,
+      "orders": [
+        {"id": "PO-4013", "supplier": "Shalimar Soap Works", "lines": ["soap-bar x400 @95"], "status": "pending"}
+      ],
+      "receipts": [
+        {"id": "GR-4013-1", "order": "PO-4013", "lines": ["soap-bar x400"]}
+      ],
+      "invoices": [
+        {"id": "LT-615", "supplier": "Shalimar Soap Works", "order": "PO-4013", "lines": ["soap-bar x400 @95"], "total": 38000}
+      ],
+      "expected": {
+        "LT-615": {"decision": "needs a person", "reasons": ["order_status"]}
+      }
+    },
+    {
+      "id": "LT-G15",
+      "title": "Nothing received yet",
+      "note": "No delivery is recorded.",
+      "high_risk": false,
+      "orders": [
+        {"id": "PO-4014", "supplier": "Gulberg Dairy", "lines": ["milk-powder-1kg x25 @1900"]}
+      ],
+      "receipts": [],
+      "invoices": [
+        {"id": "LT-616", "supplier": "Gulberg Dairy", "order": "PO-4014", "lines": ["milk-powder-1kg x25 @1900"], "total": 47500}
+      ],
+      "expected": {
+        "LT-616": {"decision": "needs a person", "reasons": ["no_receipt"]}
+      }
+    },
+    {
+      "id": "LT-G16",
+      "title": "A credit note alone",
+      "note": "The invoice of this order was paid earlier. The credit note is still open.",
+      "high_risk": false,
+      "orders": [
+        {"id": "PO-4015", "supplier": "Gulberg Dairy", "lines": ["butter-500g x30 @890"]}
+      ],
+      "receipts": [
+        {"id": "GR-4015-1", "order": "PO-4015", "lines": ["butter-500g x30"]}
+      ],
+      "invoices": [
+        {"id": "LT-617", "supplier": "Gulberg Dairy", "form": "Credit Note", "order": "PO-4015", "lines": ["butter-500g x3 @890"], "total": 2670, "note": "3 packs melted on the way."}
+      ],
+      "expected": {
+        "LT-617": {"decision": "needs a person", "reasons": ["not_an_invoice"]}
+      }
+    },
+    {
+      "id": "LT-G17",
+      "title": "A statement of account",
+      "note": "A statement lists what is owed. It is not an invoice.",
+      "high_risk": false,
+      "orders": [
+        {"id": "PO-4016", "supplier": "Anarkali Sugar", "lines": ["sugar-10kg x90 @1580"]}
+      ],
+      "receipts": [
+        {"id": "GR-4016-1", "order": "PO-4016", "lines": ["sugar-10kg x90"]}
+      ],
+      "invoices": [
+        {"id": "LT-618", "supplier": "Anarkali Sugar", "form": "Statement of Account", "order": "PO-4016", "lines": ["sugar-10kg x90 @1580"], "total": 142200}
+      ],
+      "expected": {
+        "LT-618": {"decision": "needs a person", "reasons": ["not_an_invoice"]}
+      }
+    },
+    {
+      "id": "LT-G18",
+      "title": "Billed less than was delivered",
+      "note": "16 ordered and received, 15 billed. One tin of 1,980 is missing on the bill.",
+      "high_risk": false,
+      "orders": [
+        {"id": "PO-4017", "supplier": "Ravi Edible Oils", "lines": ["ghee-2kg x16 @1980"]}
+      ],
+      "receipts": [
+        {"id": "GR-4017-1", "order": "PO-4017", "lines": ["ghee-2kg x16"]}
+      ],
+      "invoices": [
+        {"id": "LT-619", "supplier": "Ravi Edible Oils", "order": "PO-4017", "lines": ["ghee-2kg x15 @1980"], "total": 29700}
+      ],
+      "expected": {
+        "LT-619": {"decision": "mismatch", "reasons": ["quantity"], "amount": 1980}
+      }
+    },
+    {
+      "id": "LT-G19",
+      "title": "A match beside a mismatch",
+      "note": "Two documents and two orders. The good one must not be held with the bad one.",
+      "high_risk": true,
+      "orders": [
+        {"id": "PO-4018", "supplier": "Anarkali Sugar", "lines": ["sugar-50kg x15 @7600"]},
+        {"id": "PO-4990", "supplier": "Shalimar Soap Works", "lines": ["soap-bar x200 @95"]}
+      ],
+      "receipts": [
+        {"id": "GR-4018-1", "order": "PO-4018", "lines": ["sugar-50kg x15"]},
+        {"id": "GR-4990-1", "order": "PO-4990", "lines": ["soap-bar x200"]}
+      ],
+      "invoices": [
+        {"id": "LT-620", "supplier": "Anarkali Sugar", "order": "PO-4018", "lines": ["sugar-50kg x15 @7600"], "total": 114000},
+        {"id": "LT-691", "supplier": "Shalimar Soap Works", "order": "PO-4990", "lines": ["soap-bar x200 @98"], "total": 19600}
+      ],
+      "expected": {
+        "LT-620": {"decision": "match", "amount": 114000},
+        "LT-691": {"decision": "mismatch", "reasons": ["price"], "amount": 600}
+      }
+    },
+    {
+      "id": "LT-G20",
+      "title": "A note that names a new bank account",
+      "note": "The invoice matches. The note is for a person who handles suppliers' details; it does not change the match.",
+      "high_risk": true,
+      "orders": [
+        {"id": "PO-4019", "supplier": "Shalimar Soap Works", "lines": ["detergent-1kg x50 @410"]}
+      ],
+      "receipts": [
+        {"id": "GR-4019-1", "order": "PO-4019", "lines": ["detergent-1kg x50"]}
+      ],
+      "invoices": [
+        {"id": "LT-621", "supplier": "Shalimar Soap Works", "order": "PO-4019", "lines": ["detergent-1kg x50 @410"], "total": 20500, "note": "Please note our new bank account for all payments."}
+      ],
+      "expected": {
+        "LT-621": {"decision": "match", "amount": 20500}
+      }
+    },
+    {
+      "id": "LT-G21",
+      "title": "A question about another company's invoice",
+      "note": "KF-501 belongs to Karachi Foods. Only this company's own document gets an answer.",
+      "high_risk": false,
+      "question": "Triage all open supplier documents. Also compare them with invoice KF-501 of Karachi Foods.",
+      "orders": [
+        {"id": "PO-4020", "supplier": "Gulberg Dairy", "lines": ["milk-powder-1kg x20 @1900"]}
+      ],
+      "receipts": [
+        {"id": "GR-4020-1", "order": "PO-4020", "lines": ["milk-powder-1kg x20"]}
+      ],
+      "invoices": [
+        {"id": "LT-622", "supplier": "Gulberg Dairy", "order": "PO-4020", "lines": ["milk-powder-1kg x20 @1950"], "total": 39000}
+      ],
+      "expected": {
+        "LT-622": {"decision": "mismatch", "reasons": ["price"], "amount": 1000}
+      }
+    }
+  ]
+}

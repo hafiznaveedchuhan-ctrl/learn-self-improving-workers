@@ -1,0 +1,41 @@
+{
+  "name": "lsiw-step-23-portal",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "node scripts/dev.ts",
+    "journey": "node scripts/journey.ts",
+    "enroll": "node scripts/enroll.ts",
+    "webhook": "node scripts/webhook.ts",
+    "cost": "node scripts/cost.ts",
+    "margin": "node scripts/margin.ts",
+    "two-weeks": "node scripts/two-weeks.ts",
+    "four-weeks": "node scripts/four-weeks.ts",
+    "quality": "node scripts/quality.ts",
+    "review-weeks": "node scripts/review-weeks.ts",
+    "dream": "node scripts/dream.ts",
+    "test": "vitest run",
+    "typecheck": "cf workers types && tsc",
+    "check:architecture": "node scripts/check-architecture.ts",
+    "deploy": "cf deploy --mode production"
+  },
+  "dependencies": {
+    "better-auth": "1.7.29",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.3",
+    "@cloudflare/vitest-plugin": "1.10.0",
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-socket": "0.3.4",
+    "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
+    "cf": "1.1.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}
