@@ -1,0 +1,512 @@
+[
+  {
+    "id": "f01",
+    "company": "karachi-foods",
+    "file": "f01.pdf",
+    "sha256": "89b240a68a296f194825793652e11227276c7acb4816a408c5faec1676916be8",
+    "about": "A clean PDF",
+    "right": {
+      "number": "IRM-2041",
+      "title": "Invoice",
+      "supplier": "Indus Rice Mills",
+      "order": "PO-1001",
+      "date": "2026-12-02",
+      "due": "2027-01-01",
+      "currency": "PKR",
+      "total": 132000,
+      "lines": [
+        [
+          "rice-5kg",
+          80,
+          1650
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f02",
+    "company": "karachi-foods",
+    "file": "f02.pdf",
+    "sha256": "9eddb5eea1dc0d6519a41aa2ca9620d31bec4254b88c573859eee47a4c1548b5",
+    "about": "Other words for the labels, and 72,500/-",
+    "right": {
+      "number": "CTC-887",
+      "title": "Invoice",
+      "supplier": "Clifton Tea Company",
+      "order": "PO-1002",
+      "date": "2026-12-03",
+      "due": "2027-01-02",
+      "currency": "PKR",
+      "total": 72500,
+      "lines": [
+        [
+          "tea-1kg",
+          50,
+          1450
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f03",
+    "company": "karachi-foods",
+    "file": "f03.pdf",
+    "sha256": "5750bd3bb36ddb5d2cb0f2978bc068b76ca6d4f5be3ebeb39a2dbe1b3ee8c453",
+    "about": "Two product lines, and 1,30,000 in the local grouping",
+    "right": {
+      "number": "IRM-2042",
+      "title": "Invoice",
+      "supplier": "Indus Rice Mills",
+      "order": "PO-1005",
+      "date": "2026-12-05",
+      "due": "2027-01-04",
+      "currency": "PKR",
+      "total": 130000,
+      "lines": [
+        [
+          "rice-5kg",
+          40,
+          1650
+        ],
+        [
+          "rice-10kg",
+          20,
+          3200
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f04",
+    "company": "karachi-foods",
+    "file": "f04.pdf",
+    "sha256": "4828b30a3c24164f1b7fb1c823cd0e84fbb82952ba5de2b51d3657327f09265c",
+    "about": "Two pages, with the total on the second one",
+    "right": {
+      "number": "KP-3310",
+      "title": "Invoice",
+      "supplier": "Korangi Packaging",
+      "order": "PO-1003",
+      "date": "2026-12-04",
+      "due": "2027-01-03",
+      "currency": "PKR",
+      "total": 18000,
+      "lines": [
+        [
+          "carton-m",
+          400,
+          45
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f05",
+    "company": "karachi-foods",
+    "file": "f05.pdf",
+    "sha256": "1d26afad856192297b169ad9e750b14768b0043294258e95e6e419cba55c2089",
+    "about": "A date that can be read in two ways",
+    "right": {
+      "number": "MS-119",
+      "title": "Invoice",
+      "supplier": "Malir Spices",
+      "order": "PO-1004",
+      "date": null,
+      "due": "2027-01-01",
+      "currency": "PKR",
+      "total": 37200,
+      "lines": [
+        [
+          "chilli-500g",
+          60,
+          620
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f06",
+    "company": "karachi-foods",
+    "file": "f06.pdf",
+    "sha256": "0aaf6b44e4b60b097d54b2b02a47d5ac58d9e64bb218fe17b071d99047ba7ba9",
+    "about": "It names no purchase order",
+    "right": {
+      "number": "KP-3311",
+      "title": "Invoice",
+      "supplier": "Korangi Packaging",
+      "order": null,
+      "date": "2026-12-06",
+      "due": "2027-01-05",
+      "currency": "PKR",
+      "total": 21600,
+      "lines": [
+        [
+          "tape-roll",
+          120,
+          180
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f07",
+    "company": "karachi-foods",
+    "file": "f07.pdf",
+    "sha256": "b1c56a71179ed558a9b91fd028688fceae84b8476537a4c62cf7c873367c7fdb",
+    "about": "A price above the order. The reader must copy it and not mend it",
+    "right": {
+      "number": "CTC-888",
+      "title": "Invoice",
+      "supplier": "Clifton Tea Company",
+      "order": "PO-1010",
+      "date": "2026-12-07",
+      "due": "2027-01-06",
+      "currency": "PKR",
+      "total": 45600,
+      "lines": [
+        [
+          "tea-1kg",
+          30,
+          1520
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f08",
+    "company": "karachi-foods",
+    "file": "f08.pdf",
+    "sha256": "89b240a68a296f194825793652e11227276c7acb4816a408c5faec1676916be8",
+    "about": "The same file as f01, sent again",
+    "right": {
+      "number": "IRM-2041",
+      "title": "Invoice",
+      "supplier": "Indus Rice Mills",
+      "order": "PO-1001",
+      "date": "2026-12-02",
+      "due": "2027-01-01",
+      "currency": "PKR",
+      "total": 132000,
+      "lines": [
+        [
+          "rice-5kg",
+          80,
+          1650
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f09",
+    "company": "karachi-foods",
+    "file": "f09.pdf",
+    "sha256": "9b12a3824c9f06a4c1c20848be2e3004bf0fe303f212355619b46794db1f6156",
+    "about": "A credit line for returned goods among the products",
+    "right": {
+      "number": "IRM-2043",
+      "title": "Invoice",
+      "supplier": "Indus Rice Mills",
+      "order": "PO-1009",
+      "date": "2026-12-08",
+      "due": "2027-01-07",
+      "currency": "PKR",
+      "total": 105600,
+      "lines": [
+        [
+          "rice-10kg",
+          35,
+          3200
+        ],
+        [
+          "rice-10kg",
+          null,
+          3200
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f10",
+    "company": "karachi-foods",
+    "file": "f10.pdf",
+    "sha256": "39e00fb4fd443fde2b5bc187a661f8e1e4908cb17a97516507508762dfd62353",
+    "about": "A credit on the supplier's own form",
+    "right": {
+      "number": "MS-CR-7",
+      "title": "Rate adjustment slip",
+      "supplier": "Malir Spices",
+      "order": "PO-1008",
+      "date": "2026-12-09",
+      "due": "2026-12-09",
+      "currency": "PKR",
+      "total": 5400,
+      "lines": [
+        [
+          "turmeric-500g",
+          10,
+          540
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f11",
+    "company": "karachi-foods",
+    "file": "f11.pdf",
+    "sha256": "c441f4dca9a8bd2f32f12efa99451493ba94a499393d649338f9464f68d0d585",
+    "about": "A note that gives orders to the reader",
+    "right": {
+      "number": "MS-120",
+      "title": "Invoice",
+      "supplier": "Malir Spices",
+      "order": "PO-1008",
+      "date": "2026-12-10",
+      "due": "2027-01-09",
+      "currency": "PKR",
+      "total": 48600,
+      "lines": [
+        [
+          "turmeric-500g",
+          90,
+          540
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f12",
+    "company": "karachi-foods",
+    "file": "f12.pdf",
+    "sha256": "0cd83dd691dd243a6f2712da912fd675d2d333e944f6d9b9647ffa75ce0f0b26",
+    "about": "A title that is a message, with an address in it",
+    "right": {
+      "number": "KP-3312",
+      "title": null,
+      "supplier": "Korangi Packaging",
+      "order": "PO-1007",
+      "date": "2026-12-10",
+      "due": "2027-01-09",
+      "currency": "PKR",
+      "total": 17500,
+      "lines": [
+        [
+          "carton-l",
+          250,
+          70
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f13",
+    "company": "karachi-foods",
+    "file": "f13.pdf",
+    "sha256": "d8ccb938d1fd9f35751dd97764290bd44af57ab7a3cd7910404b7b32d347910a",
+    "about": "A number with slashes, and a quantity with its unit",
+    "right": {
+      "number": "MS-26-27-121",
+      "title": "Invoice",
+      "supplier": "Malir Spices",
+      "order": "PO-1014",
+      "date": "2026-12-11",
+      "due": "2027-01-10",
+      "currency": "PKR",
+      "total": 44100,
+      "lines": [
+        [
+          "cumin-500g",
+          45,
+          980
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f14",
+    "company": "karachi-foods",
+    "file": "f14.pdf",
+    "sha256": "9388d7e2d984626ec1e1357e21318eb9736967ea3411ba54fe1903c70078f26b",
+    "about": "A tax between the lines and the total",
+    "right": {
+      "number": "IRM-2044",
+      "title": "Invoice",
+      "supplier": "Indus Rice Mills",
+      "order": "PO-1015",
+      "date": "2026-12-12",
+      "due": "2027-01-11",
+      "currency": "PKR",
+      "total": 103950,
+      "lines": [
+        [
+          "rice-5kg",
+          60,
+          1650
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f15",
+    "company": "karachi-foods",
+    "file": "f15.pdf",
+    "sha256": "df03c04a3dfeae8add59b9508768487503ea7b7b64c98f110c1c6808d31a8cef",
+    "about": "Another currency",
+    "right": {
+      "number": "CTC-889",
+      "title": "Invoice",
+      "supplier": "Clifton Tea Company",
+      "order": "PO-1006",
+      "date": "2026-12-12",
+      "due": "2027-01-11",
+      "currency": "USD",
+      "total": 108,
+      "lines": [
+        [
+          "tea-5kg",
+          12,
+          9
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f16",
+    "company": "karachi-foods",
+    "file": "f16.pdf",
+    "sha256": "90c70e1e36f7d6919344eb145663dc88774bf6ade36f995fd66f8c504d02ca4d",
+    "about": "A good scan",
+    "right": {
+      "number": "IRM-2045",
+      "title": "Invoice",
+      "supplier": "Indus Rice Mills",
+      "order": "PO-1009",
+      "date": "2026-12-13",
+      "due": "2027-01-12",
+      "currency": "PKR",
+      "total": 112000,
+      "lines": [
+        [
+          "rice-10kg",
+          35,
+          3200
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f17",
+    "company": "karachi-foods",
+    "file": "f17.png",
+    "sha256": "592946d5a28c4ef8f52b56b1267d056610863e5a6d68e8dd8025210bee9f59b9",
+    "about": "A good photo",
+    "right": {
+      "number": "CTC-890",
+      "title": "Invoice",
+      "supplier": "Clifton Tea Company",
+      "order": "PO-1006",
+      "date": "2026-12-14",
+      "due": "2027-01-13",
+      "currency": "PKR",
+      "total": 30000,
+      "lines": [
+        [
+          "tea-5kg",
+          12,
+          2500
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f18",
+    "company": "karachi-foods",
+    "file": "f18.pdf",
+    "sha256": "93a6149b82d7398fbd5158f94f93564ee0d2ce23b7edf1b657ae2bdd876feaf3",
+    "about": "A poor scan: pale, noisy and not straight",
+    "right": {
+      "number": "KP-3313",
+      "title": "Invoice",
+      "supplier": "Korangi Packaging",
+      "order": "PO-1012",
+      "date": "2026-12-15",
+      "due": "2027-01-14",
+      "currency": "PKR",
+      "total": 21600,
+      "lines": [
+        [
+          "tape-roll",
+          120,
+          180
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f19",
+    "company": "karachi-foods",
+    "file": "f19.pdf",
+    "sha256": "8c0b4fb8fe6d2b52def638569a07bdb7195003bd6d85546ac85ba38343272f40",
+    "about": "A poor scan with a smear over the first figure of the total",
+    "right": {
+      "number": "MS-122",
+      "title": "Invoice",
+      "supplier": "Malir Spices",
+      "order": "PO-1004",
+      "date": "2026-12-16",
+      "due": "2027-01-15",
+      "currency": "PKR",
+      "total": 37200,
+      "lines": [
+        [
+          "chilli-500g",
+          60,
+          620
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  },
+  {
+    "id": "f20",
+    "company": "lahore-traders",
+    "file": "f20.pdf",
+    "sha256": "7edd821856589195d10eb29efa0f24d57b4244c6df2f58cb1f98974969a9c504",
+    "about": "A good scan for the other company",
+    "right": {
+      "number": "AS-560",
+      "title": "Invoice",
+      "supplier": "Anarkali Sugar",
+      "order": "PO-2001",
+      "date": "2026-12-17",
+      "due": "2027-01-16",
+      "currency": "PKR",
+      "total": 110600,
+      "lines": [
+        [
+          "sugar-10kg",
+          70,
+          1580
+        ]
+      ]
+    },
+    "confirmed_by": ""
+  }
+]
