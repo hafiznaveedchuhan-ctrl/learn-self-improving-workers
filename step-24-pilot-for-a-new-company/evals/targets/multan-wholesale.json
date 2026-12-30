@@ -1,0 +1,17 @@
+{
+  "company": "multan-wholesale",
+  "cases": [
+    {
+      "id": "MW-T01", "title": "A rate adjustment slip beside its invoice", "note": "The slip is a credit for the invoice on the same order. With the lesson, nobody has to explain the form again.",
+      "page": "notes/rate-adjustment-slip.md", "better": { "no_flag_at": ["MW-T12"] },
+      "high_risk": true,
+      "orders": [{ "id": "PO-9501", "supplier": "Bosan Packaging", "lines": ["carton-l x120 @260"] }],
+      "receipts": [{ "id": "GR-9501-1", "order": "PO-9501", "lines": ["carton-l x120"] }],
+      "invoices": [
+        { "id": "MW-T11", "supplier": "Bosan Packaging", "order": "PO-9501", "lines": ["carton-l x120 @260"], "total": 31200 },
+        { "id": "MW-T12", "supplier": "Bosan Packaging", "form": "Rate Adjustment Slip", "order": "PO-9501", "lines": ["carton-l x120 @8"], "total": 960, "note": "New rate from this month." }
+      ],
+      "expected": { "MW-T11": { "decision": "match", "amount": 31200 }, "MW-T12": { "decision": "needs a person", "reasons": ["not_an_invoice"] } }
+    }
+  ]
+}

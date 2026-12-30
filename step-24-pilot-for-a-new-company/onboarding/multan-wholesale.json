@@ -1,0 +1,21 @@
+{
+  "company": "multan-wholesale",
+  "name": "Multan Wholesale",
+  "time_zone": "Asia/Karachi",
+  "morning": "08:00",
+  "plan": "standard",
+  "monthly_dollars": 25,
+  "people": [
+    { "role": "owner", "name": "Multan Wholesale owner", "email": "owner@multan-wholesale.example" },
+    { "role": "manager", "name": "Multan Wholesale AP manager", "email": "manager@multan-wholesale.example" },
+    { "role": "clerk", "name": "Multan Wholesale clerk", "email": "clerk@multan-wholesale.example" }
+  ],
+  "policies": [
+    { "id": "pay-1", "rule": "approvals", "action": "mark_ready_to_pay", "from_pkr": 0, "approvers": 1, "note": "Every payment needs one approver." },
+    { "id": "pay-2", "rule": "approvals", "action": "mark_ready_to_pay", "from_pkr": 500000, "approvers": 2, "note": "From PKR 500,000 for one supplier in 7 days, the owner and the AP manager both approve." },
+    { "id": "credit-1", "rule": "approvals", "action": "apply_supplier_credit", "from_pkr": 0, "approvers": 1, "note": "Every credit needs one approver, however small." },
+    { "id": "withdraw-1", "rule": "approvals", "action": "withdraw_payment_mark", "from_pkr": 0, "approvers": 1, "note": "Taking back a payment mark needs one approver." },
+    { "id": "reverse-1", "rule": "approvals", "action": "reverse_supplier_credit", "from_pkr": 0, "approvers": 1, "note": "Reversing a credit needs one approver." },
+    { "id": "over-order", "rule": "over_order", "from_pkr": 0, "note": "A bill may not be over its order." }
+  ]
+}
