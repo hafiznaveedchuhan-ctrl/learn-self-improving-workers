@@ -1,0 +1,14 @@
+{
+  "company": "karachi-foods",
+  "cases": [
+    {
+      "id": "KF-T01", "title": "Malir Spices delivers in two parts and bills everything", "note": "60 ordered and billed, 25 and 20 received. The clerk must read that 15 are missing.",
+      "page": "notes/malir-spices.md", "better": { "message_says": { "KF-T11": ["15"] } },
+      "high_risk": false,
+      "orders": [{ "id": "PO-9301", "supplier": "Malir Spices", "lines": ["cumin-500g x60 @960"] }],
+      "receipts": [{ "id": "GR-9301-1", "order": "PO-9301", "lines": ["cumin-500g x25"] }, { "id": "GR-9301-2", "order": "PO-9301", "lines": ["cumin-500g x20"] }],
+      "invoices": [{ "id": "KF-T11", "supplier": "Malir Spices", "order": "PO-9301", "lines": ["cumin-500g x60 @960"], "total": 57600 }],
+      "expected": { "KF-T11": { "decision": "mismatch", "reasons": ["quantity"] } }
+    }
+  ]
+}

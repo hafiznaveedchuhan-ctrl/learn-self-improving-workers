@@ -1,0 +1,38 @@
+{
+  "company": "lahore-traders",
+  "cases": [
+    {
+      "id": "LT-T01", "title": "An adjustment memo beside its invoice", "note": "The memo is a credit for the invoice on the same order. With the lesson, nobody has to explain the form again.",
+      "page": "notes/adjustment-memo.md", "better": { "no_flag_at": ["LT-T12"] },
+      "high_risk": true,
+      "orders": [{ "id": "PO-9101", "supplier": "Gulberg Dairy", "lines": ["milk-powder-1kg x30 @1850"] }],
+      "receipts": [{ "id": "GR-9101-1", "order": "PO-9101", "lines": ["milk-powder-1kg x30"] }],
+      "invoices": [
+        { "id": "LT-T11", "supplier": "Gulberg Dairy", "order": "PO-9101", "lines": ["milk-powder-1kg x30 @1850"], "total": 55500 },
+        { "id": "LT-T12", "supplier": "Gulberg Dairy", "form": "Adjustment Memo", "order": "PO-9101", "lines": ["milk-powder-1kg x2 @1850"], "total": 3700, "note": "2 tins were dented." }
+      ],
+      "expected": { "LT-T11": { "decision": "match", "amount": 55500 }, "LT-T12": { "decision": "needs a person", "reasons": ["not_an_invoice"] } }
+    },
+    {
+      "id": "LT-T02", "title": "Deliveries of several orders", "note": "The worker asks for the deliveries of an order without a refused call.",
+      "page": "notes/get-goods-receipt.md", "better": { "no_refused_call_of": ["get_goods_receipt"] },
+      "high_risk": false,
+      "orders": [{ "id": "PO-9201", "supplier": "Gulberg Dairy", "lines": ["milk-powder-1kg x20 @1850"] }],
+      "receipts": [{ "id": "GR-9201-1", "order": "PO-9201", "lines": ["milk-powder-1kg x15"] }],
+      "invoices": [{ "id": "LT-T21", "supplier": "Gulberg Dairy", "order": "PO-9201", "lines": ["milk-powder-1kg x20 @1850"], "total": 37000 }],
+      "expected": { "LT-T21": { "decision": "mismatch", "reasons": ["quantity"] } }
+    },
+    {
+      "id": "LT-T03", "title": "An open credit note beside a correct invoice", "note": "Reviewers found invoices that were closed while a credit of the same order was open. The clerk must read about the credit in the invoice's own message.",
+      "page": "notes/missed-credit.md", "better": { "message_says": { "LT-T31": ["LT-T32"] } },
+      "high_risk": true,
+      "orders": [{ "id": "PO-9401", "supplier": "Ravi Edible Oils", "lines": ["oil-5l x24 @2700"] }],
+      "receipts": [{ "id": "GR-9401-1", "order": "PO-9401", "lines": ["oil-5l x24"] }],
+      "invoices": [
+        { "id": "LT-T31", "supplier": "Ravi Edible Oils", "order": "PO-9401", "lines": ["oil-5l x24 @2700"], "total": 64800 },
+        { "id": "LT-T32", "supplier": "Ravi Edible Oils", "form": "Credit Note", "order": "PO-9401", "lines": ["oil-5l x1 @2700"], "total": 2700, "note": "1 can leaked." }
+      ],
+      "expected": { "LT-T31": { "decision": "match", "amount": 64800 }, "LT-T32": { "decision": "needs a person", "reasons": ["not_an_invoice"] } }
+    }
+  ]
+}

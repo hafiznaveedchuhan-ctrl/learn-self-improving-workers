@@ -1,0 +1,23 @@
+# The model and the effort for each part of the job. The Workflow has none: it is code.
+# Step 14's design call lives here. These are the models of step 13, Claude's working default, not yet decided by me.
+# "npm run eval:models" in evals/ measures the candidates. A change goes live only through "npm run release" there.
+triage: # the agent, which decides the exceptions
+  provider: groq
+  id: qwen/qwen3.8-27b
+  effort: none
+investigator: # its subagent. All four parts of the host have the same provider, because the host holds one key
+  provider: groq
+  id: qwen/qwen3.8-27b
+  effort: none
+reader: # it copies the fields of an invoice file. It must read pictures, because a scan has no text
+  provider: groq
+  id: qwen/qwen3.8-27b
+  effort: none
+dreamer: # it looks for patterns in finished sessions. Code checks every quote and counts the sessions
+  provider: groq
+  id: qwen/qwen3.8-27b
+  effort: none
+judge: # only the evals run it, on Stockroom's account. Never the worker's own model, which would grade its own style
+  provider: groq
+  id: openai/gpt-oss-120b
+  effort: medium
